@@ -1,0 +1,19 @@
+{
+	"FileVersion": 3,
+	"Version": 1,
+	"VersionName": "0.1.0",
+	"FriendlyName": "Hair Physics (GPU PBD + Electrostatic + Card/Strand)",
+	"Description": "Custom C++/HLSL RDG PBD/XPBD solver supporting hybrid guide-cards, batched passive strands, asymmetric guide-to-passive coupling, silhouette-adaptive cards, Debye-Huckel electrostatics, and .hairbin StrandFluid grooms.",
+	"Category": "Physics",
+	"CreatedBy": "CrimsonZero Studio",
+	"CanContainContent": true,
+	"IsBetaVersion": true,
+	"Installed": false,
+	"Modules": [
+		{
+			"Name": "HairPhysics",
+			"Type": "Runtime",
+			"LoadingPhase": "PostConfigInit"
+		}
+	]
+}

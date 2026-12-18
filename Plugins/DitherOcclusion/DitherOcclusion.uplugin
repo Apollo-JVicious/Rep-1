@@ -1,0 +1,19 @@
+{
+	"FileVersion": 3,
+	"Version": 1,
+	"VersionName": "0.1.0",
+	"FriendlyName": "Dither Occlusion",
+	"Description": "Camera-to-player capsule sweep and MPC/DitherTemporalAA wall fade system ported and upgraded from Kimuki Live Lounge UE5.",
+	"Category": "Rendering",
+	"CreatedBy": "CrimsonZero Studio",
+	"CanContainContent": true,
+	"IsBetaVersion": false,
+	"Installed": false,
+	"Modules": [
+		{
+			"Name": "DitherOcclusion",
+			"Type": "Runtime",
+			"LoadingPhase": "Default"
+		}
+	]
+}

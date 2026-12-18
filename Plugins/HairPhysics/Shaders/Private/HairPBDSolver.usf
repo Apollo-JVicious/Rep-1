@@ -1,0 +1,672 @@
+// Crimson Zero — HairPhysics GPU Compute Kernels (RDNA3 RX 7800 XT 64-thread waves)
+// Supports StrandFluid 3D (.hairbin v1), Hybrid Guide-Cards, Batched Passive Strands,
+// 8-Neighbor Screened Debye-Huckel Electrostatics + Wet Capillary Cohesion,
+// Divergence-Free Curl Noise + Bluff-Body Wake, 7-Primitive SDF Colliders with Coulomb Friction,
+// C1 Quadratic B-Spline Skinning, Shortest-Arc Tangent Rotation, and Silhouette/LOD Ribbons.
+
+#include "/Engine/Public/Platform.ush"
+
+struct FGuideNode
+{
+	float3 Position;
+	float  RestSegLength;
+	float3 PrevPosition;
+	float  InvMass;
+};
+
+struct FPassiveBinding
+{
+	uint4  GuideIndices;    // g0, g1, g2, pad
+	float4 WeightsAndSeed;  // w0, w1, w2, seed
+};
+
+struct FHairForceVectorPointGPU
+{
+	float4 PositionAndRadius;    // xyz = WorldPosition (cm), w = RadiusCm
+	float4 DirectionAndStrength; // xyz = Direction, w = Strength (cm/s)
+	uint4  TypeAndPad;           // x = 0:Jet, 1:Vortex, 2:Charge
+};
+
+cbuffer FHairSolverUniforms
+{
+	float4x4 HeadWorldTransform;
+	float4x4 InvHeadWorldTransform;
+	float4   CameraWorldPosAndCardWidth; // xyz = CameraWorldPos (cm), w = CardWidthCm
+	float4   WindAndTime;                // xyz = WindVelCmS, w = SimTime (s)
+	float4   PhysicsScalars;             // x = DeltaTime, y = GravityCmS2, z = StiffnessFTL, w = ManaCancellationDamping
+	float4   ElectrostaticScalars;       // x = ChargeQ, y = InvEpsR, z = InvDebyeLenCm, w = AsymmetricCouplingWeight
+	float4   HeadSphereCollider;         // xyz = Legacy WorldCenter (cm), w = Legacy RadiusCm
+	float4   FluidScalars;               // x = AddedMass, y = StrandWeight, z = Buoyancy, w = Viscosity
+	float4   FluidMotionScalars;         // x = Turbulence, y = VortexStrength, z = ContactFriction, w = CapillaryCohesion
+	float4   DragAndMemoryScalars;       // x = AeroDragNormal, y = AeroDragTangent, z = RootShapeMemory, w = VelocityDamping
+	float4   StyleAndLODScalars;         // x = LODWidthScale, y = Clumping, z = Frizz, w = PartOffsetYCm
+	float4   HeadSphereAndVelocity;      // xyz = HeadVelCmS, w = HeadWakeRadiusCm (default 14.5 cm)
+	float4   HeadCenterLocalAndCount;    // xyz = HeadCenterLocalCm (0, 0, 11.0), w = BendingCompliance
+	float4   EllipsoidCenters[4];        // xyz = local center (cm)
+	float4   EllipsoidRadii[4];          // xyz = local radii (cm), w = active flag (> 0.5)
+	float4   CapsulePointsA[3];          // xyz = local point A (cm), w = radius (cm)
+	float4   CapsulePointsB[3];          // xyz = local point B (cm), w = active flag (> 0.5)
+	uint     NumGuides;
+	uint     NumPassiveStrands;
+	uint     SegmentsPerStrand;
+	uint     SubstepCount;
+	uint     ActiveStrandCount;
+	uint     NumForceVectorPoints;
+	uint     NumActiveEllipsoids;
+	uint     NumActiveCapsules;
+};
+
+RWStructuredBuffer<FGuideNode>              GuideNodes;
+StructuredBuffer<float4>                    GuideRestLocal;      // xyz = local rest pos (cm), w = rest length (cm)
+StructuredBuffer<int4>                      GuideNeighborRing8;  // 2x int4 per guide (8-neighbor ring, -1 padded)
+StructuredBuffer<FPassiveBinding>           PassiveBindings;
+StructuredBuffer<float4>                    PassiveDeltasLocal;  // xyz = local rest delta (cm), w = radius (cm)
+StructuredBuffer<FHairForceVectorPointGPU>  ForceVectorPoints;
+RWStructuredBuffer<float4>                  OutStrandVertices;   // xyz = world pos (cm), w = silhouette/LOD half-width (cm)
+
+float3 SafeNormalize(float3 V, float3 Fallback)
+{
+	float Len2 = dot(V, V);
+	return (Len2 > 1e-8f) ? (V * rsqrt(Len2)) : Fallback;
+}
+
+// -----------------------------------------------------------------------------
+// Fluid Field: Analytic Divergence-Free Curl + Force Vector Points + Bluff-Body Wake
+// -----------------------------------------------------------------------------
+float3 ComputeFluidField(
+	float3 WorldPos,
+	float3 HeadCenterWorld,
+	float3 HeadVelWorld,
+	float3 HeadForward,
+	float3 HeadRight,
+	float3 HeadUp,
+	float  HeadRadiusCm,
+	float  SimTime,
+	float  CancelScale)
+{
+	// 1. Analytic divergence-free 3D curl noise (freq = 1.32 rad/m = 0.0132 rad/cm)
+	// Coordinate map from Three.js Y-up (px, py, pz) to UE5 Z-up (UE.X=pz, UE.Y=px, UE.Z=py)
+	float Px = WorldPos.y * 0.0132f + SimTime * 0.24f;
+	float Py = WorldPos.z * 0.0132f - SimTime * 0.16f;
+	float Pz = WorldPos.x * 0.0132f + SimTime * 0.20f;
+
+	float Cx = cos(Py) * sin(Pz) - 0.22f * sin(Pz * 1.3f + SimTime * 0.22f) * cos(Py * 1.25f);
+	float Cy = (cos(Pz) * sin(Px) - 0.22f * sin(Px * 1.25f - SimTime * 0.18f) * cos(Pz * 1.3f)) * 0.55f;
+	float Cz = cos(Px) * sin(Py) - 0.22f * sin(Py * 1.3f + SimTime * 0.24f) * cos(Px * 1.25f);
+
+	float TurbCmS = FluidMotionScalars.x * 38.0f * CancelScale;
+	float3 FluidVel = WindAndTime.xyz + float3(Cz, Cx, Cy) * TurbCmS;
+
+	// 2. Global vortex around head vertical axis
+	float Vortex = FluidMotionScalars.y;
+	if (abs(Vortex) > 0.001f)
+	{
+		float2 RelXY = WorldPos.xy - HeadCenterWorld.xy;
+		float RLenCm = length(RelXY);
+		float Fade = 1.0f / (1.0f + RLenCm * 0.025f);
+		FluidVel.x += RelXY.y * Vortex * 3.4f * Fade;
+		FluidVel.y += -RelXY.x * Vortex * 3.4f * Fade;
+		FluidVel.z += sin(SimTime * 1.8f + RLenCm * 0.06f) * abs(Vortex) * 28.0f;
+	}
+
+	// 3. Interactive 3D Force Vector Points (Jet, Vortex, Charge)
+	float InvEpsR = min(ElectrostaticScalars.y, 1.0f);
+	for (uint i = 0u; i < NumForceVectorPoints; ++i)
+	{
+		FHairForceVectorPointGPU VP = ForceVectorPoints[i];
+		float3 Diff = WorldPos - VP.PositionAndRadius.xyz;
+		float D2 = dot(Diff, Diff);
+		float RadiusCm = max(VP.PositionAndRadius.w, 5.0f);
+		if (D2 > RadiusCm * RadiusCm * 6.0f)
+		{
+			continue;
+		}
+
+		float W = exp(-D2 / (2.0f * RadiusCm * RadiusCm));
+		uint ForceType = VP.TypeAndPad.x;
+		if (ForceType == 0u) // Jet
+		{
+			FluidVel += VP.DirectionAndStrength.xyz * (VP.DirectionAndStrength.w * W);
+		}
+		else if (ForceType == 1u) // Vortex
+		{
+			float3 Swirl = cross(VP.DirectionAndStrength.xyz, Diff);
+			FluidVel += Swirl * (VP.DirectionAndStrength.w * 0.032f * W);
+		}
+		else // Charge
+		{
+			float DistCm = sqrt(D2) + 0.01f;
+			float Eff = VP.DirectionAndStrength.w * InvEpsR * W * CancelScale;
+			FluidVel += (Diff / DistCm) * Eff;
+		}
+	}
+
+	// 4. Bluff-body skull wake deflection (R/r)^2.1 + front-face parting sweep
+	float3 Rel = WorldPos - HeadCenterWorld;
+	float R2 = dot(Rel, Rel);
+	if (R2 > 1e-4f && R2 < HeadRadiusCm * HeadRadiusCm * 3.8f)
+	{
+		float R = sqrt(R2);
+		float3 Normal = Rel / R;
+		float Falloff = min(1.0f, pow(HeadRadiusCm / max(R, 1e-3f), 2.1f));
+		float RelVn = dot(FluidVel - HeadVelWorld, Normal);
+		if (RelVn < 0.0f)
+		{
+			FluidVel -= Normal * (RelVn * Falloff);
+		}
+
+		float RelFwd = dot(Rel, HeadForward);
+		float RelLat = dot(Rel, HeadRight);
+		float RelUp  = dot(Rel, HeadUp);
+		if (RelFwd > 2.0f)
+		{
+			float FrontMask = min(1.0f, (RelFwd - 2.0f) / 10.0f) * Falloff;
+			float CrossSpeed = length(float2(dot(FluidVel, HeadRight), dot(FluidVel, HeadUp)));
+			FluidVel -= HeadForward * (CrossSpeed * 0.28f * FrontMask);
+			if (abs(RelLat) < 6.5f && RelUp < 7.0f)
+			{
+				float LatSign = (RelLat >= 0.0f) ? 1.0f : -1.0f;
+				FluidVel += HeadRight * (LatSign * CrossSpeed * 0.18f * FrontMask);
+			}
+		}
+	}
+
+	return FluidVel;
+}
+
+// -----------------------------------------------------------------------------
+// 7-Primitive Local Head/Neck/Shoulder/Torso SDF Projection + Coulomb Friction
+// -----------------------------------------------------------------------------
+float3 PushEllipsoidLocal(float3 P, float3 Center, float3 Radii)
+{
+	float3 Q = (P - Center) / max(Radii, float3(0.01f, 0.01f, 0.01f));
+	float D2 = dot(Q, Q);
+	if (D2 < 1.0f)
+	{
+		P = Center + (Q * rsqrt(max(D2, 1e-6f))) * Radii;
+	}
+	return P;
+}
+
+float3 PushCapsuleLocal(float3 P, float3 A, float3 B, float Radius)
+{
+	float3 AB = B - A;
+	float TCap = saturate(dot(P - A, AB) / max(dot(AB, AB), 1e-6f));
+	float3 Closest = A + TCap * AB;
+	float3 Diff = P - Closest;
+	float D2 = dot(Diff, Diff);
+	if (D2 < Radius * Radius && D2 > 1e-8f)
+	{
+		P = Closest + Diff * (Radius * rsqrt(D2));
+	}
+	return P;
+}
+
+float3 ClampLocalColliders(float3 LocalP, float MarginCm)
+{
+	[unroll]
+	for (uint e = 0u; e < 4u; ++e)
+	{
+		if (e < NumActiveEllipsoids && EllipsoidRadii[e].w > 0.5f)
+		{
+			LocalP = PushEllipsoidLocal(LocalP, EllipsoidCenters[e].xyz, EllipsoidRadii[e].xyz + MarginCm);
+		}
+	}
+
+	[unroll]
+	for (uint c = 0u; c < 3u; ++c)
+	{
+		if (c < NumActiveCapsules && CapsulePointsB[c].w > 0.5f)
+		{
+			LocalP = PushCapsuleLocal(LocalP, CapsulePointsA[c].xyz, CapsulePointsB[c].xyz, CapsulePointsA[c].w + MarginCm);
+		}
+	}
+
+	return LocalP;
+}
+
+void ProjectWorldCollidersWithFriction(
+	inout float3 WorldPos,
+	inout float3 PrevWorldPos,
+	float        MarginCm,
+	float        Friction)
+{
+	float3 OrigWorld = WorldPos;
+	float3 ProjectedWorld = WorldPos;
+
+	if (NumActiveEllipsoids > 0u || NumActiveCapsules > 0u)
+	{
+		float3 LocalP = mul(float4(WorldPos, 1.0f), InvHeadWorldTransform).xyz;
+		float3 ClampedLocal = ClampLocalColliders(LocalP, MarginCm);
+		ProjectedWorld = mul(float4(ClampedLocal, 1.0f), HeadWorldTransform).xyz;
+	}
+	else if (HeadSphereCollider.w > 0.1f)
+	{
+		float3 ToHead = WorldPos - HeadSphereCollider.xyz;
+		float HeadDist = length(ToHead);
+		float SafeR = HeadSphereCollider.w + MarginCm;
+		if (HeadDist < SafeR && HeadDist > 1e-4f)
+		{
+			ProjectedWorld = HeadSphereCollider.xyz + (ToHead / HeadDist) * SafeR;
+		}
+	}
+
+	float3 PushVec = ProjectedWorld - OrigWorld;
+	float PushLen = length(PushVec);
+	if (PushLen > 1e-4f)
+	{
+		float3 Normal = PushVec / PushLen;
+		float3 Step = ProjectedWorld - PrevWorldPos;
+		float VDotN = dot(Step, Normal);
+
+		// Absorb artificial outward bounce when a moving collider sweeps into hair
+		if (VDotN > 0.0f)
+		{
+			PrevWorldPos += Normal * (VDotN * 0.65f);
+		}
+
+		// Smooth tangential Coulomb sliding friction
+		if (Friction > 0.0f)
+		{
+			float3 TanStep = Step - VDotN * Normal;
+			PrevWorldPos += TanStep * saturate(Friction);
+		}
+
+		WorldPos = ProjectedWorld;
+	}
+}
+
+// -----------------------------------------------------------------------------
+// Kernel 1: Guide Strand Fluid + Screened Electrostatic + XPBD/FTL PBD Solver
+// -----------------------------------------------------------------------------
+[numthreads(64, 1, 1)]
+void CS_StepGuideStrands(uint3 DispatchThreadId : SV_DispatchThreadID)
+{
+	uint GuideIdx = DispatchThreadId.x;
+	if (GuideIdx >= NumGuides || SegmentsPerStrand < 2u)
+	{
+		return;
+	}
+
+	float SubDt = PhysicsScalars.x / max(float(SubstepCount), 1.0f);
+	float InvSubDt = 1.0f / max(SubDt, 1e-5f);
+	float CancelScale = 1.0f - saturate(PhysicsScalars.w);
+	uint BaseOffset = GuideIdx * SegmentsPerStrand;
+
+	// Head frame vectors & center
+	float3 HeadForward = SafeNormalize(mul(float4(1.0f, 0.0f, 0.0f, 0.0f), HeadWorldTransform).xyz, float3(1.0f, 0.0f, 0.0f));
+	float3 HeadRight   = SafeNormalize(mul(float4(0.0f, 1.0f, 0.0f, 0.0f), HeadWorldTransform).xyz, float3(0.0f, 1.0f, 0.0f));
+	float3 HeadUp      = SafeNormalize(mul(float4(0.0f, 0.0f, 1.0f, 0.0f), HeadWorldTransform).xyz, float3(0.0f, 0.0f, 1.0f));
+
+	float3 HeadCenterWorld = (dot(HeadCenterLocalAndCount.xyz, HeadCenterLocalAndCount.xyz) > 1e-4f)
+		? mul(float4(HeadCenterLocalAndCount.xyz, 1.0f), HeadWorldTransform).xyz
+		: HeadSphereCollider.xyz;
+	float HeadWakeRadius = (HeadSphereAndVelocity.w > 0.1f)
+		? HeadSphereAndVelocity.w
+		: max(HeadSphereCollider.w, 14.5f);
+
+	// Lateral face-parting side sign (+1 right, -1 left in UE5 Y)
+	uint MidS = min(SegmentsPerStrand - 1u, 6u);
+	float RefY = 0.4f * GuideRestLocal[BaseOffset].y + 0.6f * GuideRestLocal[BaseOffset + MidS].y;
+	float SideSign = (RefY >= StyleAndLODScalars.w) ? 1.0f : -1.0f;
+
+	// Medium & inertia scalars
+	float AddedMass = max(FluidScalars.x, 1.0f);
+	float StrandWeight = max(FluidScalars.y, 0.35f);
+	float InvMass = 1.0f / AddedMass;
+	float InvAeroMass = 1.0f / (AddedMass * StrandWeight);
+	float WeightGravityGain = 1.0f + 0.26f * (StrandWeight - 1.0f);
+	float NetGravityZ = PhysicsScalars.y * WeightGravityGain * (1.0f - FluidScalars.z) * InvMass;
+
+	float ChargeQ = ElectrostaticScalars.x;
+	float InvEpsR = min(ElectrostaticScalars.y, 1.0f);
+	bool bIsLiquid = (InvEpsR <= 0.2f);
+	// kElec = (q*|q|) / (eps_r * (0.65 + 0.35*StrandWeight)), modulated by (1 - ManaCancellationDamping)
+	float KElec = ((ChargeQ * abs(ChargeQ)) * InvEpsR) / (0.65f + 0.35f * StrandWeight) * CancelScale;
+	float Capillary = FluidMotionScalars.w * CancelScale;
+	float ContactFriction = FluidMotionScalars.z;
+	float Damp = 1.0f - min(0.28f, DragAndMemoryScalars.w * SubDt);
+	float MaxSpeedCmS = 450.0f / sqrt(AddedMass * (0.7f + 0.3f * StrandWeight));
+
+	int4 Ring0 = GuideNeighborRing8[GuideIdx * 2u + 0u];
+	int4 Ring1 = GuideNeighborRing8[GuideIdx * 2u + 1u];
+
+	// Pin root follicle to head transform
+	float3 RootWorld = mul(float4(GuideRestLocal[BaseOffset].xyz, 1.0f), HeadWorldTransform).xyz;
+	GuideNodes[BaseOffset].Position = RootWorld;
+	GuideNodes[BaseOffset].PrevPosition = RootWorld;
+
+	for (uint Sub = 0u; Sub < SubstepCount; ++Sub)
+	{
+		float SubTime = WindAndTime.w + float(Sub + 1u) * SubDt;
+
+		for (uint k = 1u; k < SegmentsPerStrand; ++k)
+		{
+			uint Idx = BaseOffset + k;
+			FGuideNode Node = GuideNodes[Idx];
+			float T = float(k) / float(SegmentsPerStrand - 1u);
+
+			float3 Vel = (Node.Position - Node.PrevPosition) * InvSubDt;
+			Vel.z += NetGravityZ * SubDt;
+
+			// 1. Reduced Navier-Stokes fluid velocity field + wake + force vector points
+			float3 FluidVel = ComputeFluidField(
+				Node.Position,
+				HeadCenterWorld,
+				HeadSphereAndVelocity.xyz,
+				HeadForward,
+				HeadRight,
+				HeadUp,
+				HeadWakeRadius,
+				SubTime,
+				CancelScale);
+
+			// 2. Quadratic + Stokes anisotropic drag divided by (AddedMass * StrandWeight)
+			float3 ParentPos = GuideNodes[Idx - 1u].Position;
+			float3 TanVec = Node.Position - ParentPos;
+			float TanLen = length(TanVec);
+			float3 Tangent = (TanLen > 1e-4f) ? (TanVec / TanLen) : float3(0.0f, 0.0f, -1.0f);
+
+			float3 RelVel = FluidVel - Vel;
+			float VDotT = dot(RelVel, Tangent);
+			float3 ParVel = VDotT * Tangent;
+			float3 PerpVel = RelVel - ParVel;
+
+			float VPerpMagM = length(PerpVel) * 0.01f;
+			float VParMagM  = abs(VDotT) * 0.01f;
+			float EnvScale = (0.28f + 0.72f * T) * SubDt * InvAeroMass;
+			float LinCoef  = bIsLiquid ? 0.38f : 0.10f;
+			float QuadCoef = bIsLiquid ? 0.68f : 0.48f;
+			float DragPerp = min(0.76f, DragAndMemoryScalars.x * (LinCoef + QuadCoef * VPerpMagM) * EnvScale);
+			float DragPar  = min(0.36f, DragAndMemoryScalars.y * (0.04f + 0.12f * VParMagM) * EnvScale);
+			Vel += PerpVel * DragPerp + ParVel * DragPar;
+
+			// Gentle low-frequency aerodynamic lift under strong gusts
+			if (VPerpMagM > 1.15f)
+			{
+				float3 LiftDir = cross(Tangent, PerpVel);
+				float LiftLen = length(LiftDir) + 1e-3f;
+				float ExcessVM = VPerpMagM - 1.15f;
+				float LiftCmS = 5.5f * ExcessVM * sin(SubTime * 0.95f + float(GuideIdx) * 0.65f) * SubDt * T * InvAeroMass;
+				Vel += (LiftDir / LiftLen) * LiftCmS;
+			}
+
+			// 3. Root shape-memory stiffness (1 - t)^2.5
+			float3 RestWorld = mul(float4(GuideRestLocal[Idx].xyz, 1.0f), HeadWorldTransform).xyz;
+			float MemGain = DragAndMemoryScalars.z * pow(max(0.0f, 1.0f - T), 2.5f) * SubDt * InvMass;
+			Vel += (RestWorld - Node.Position) * MemGain;
+
+			// 4. Anterior face-framing sweep around eyes, nose, and lips (in local head cm)
+			float3 LocalPos = mul(float4(Node.Position, 1.0f), InvHeadWorldTransform).xyz;
+			if (LocalPos.x > 2.0f && LocalPos.z > -2.5f && LocalPos.z < 12.8f && abs(LocalPos.y) < 6.8f)
+			{
+				float ZMask = min(1.0f, (LocalPos.x - 2.0f) / 3.0f);
+				float XMask = 1.0f - abs(LocalPos.y) / 6.8f;
+				float FacePushCmS = ZMask * XMask * 310.0f * SubDt;
+				Vel += HeadRight * (SideSign * FacePushCmS);
+			}
+
+			// 5. 8-neighbor Debye-Huckel electrostatics + wet capillary cohesion + neighbor fluid viscosity
+			float3 ElecAccum = float3(0.0f, 0.0f, 0.0f);
+			float3 NbVelAccum = float3(0.0f, 0.0f, 0.0f);
+			float NbVelCount = 0.0f;
+
+			[unroll]
+			for (uint n = 0u; n < 8u; ++n)
+			{
+				int NbGuide = (n < 4u) ? Ring0[n] : Ring1[n - 4u];
+				if (NbGuide >= 0 && uint(NbGuide) < NumGuides)
+				{
+					FGuideNode NbNode = GuideNodes[uint(NbGuide) * SegmentsPerStrand + k];
+					float3 Diff = Node.Position - NbNode.Position;
+					float DistCm = length(Diff) + 0.01f;
+					float3 Dir = Diff / DistCm;
+
+					if (abs(KElec) > 1e-4f)
+					{
+						float DistM = DistCm * 0.01f;
+						float Screen = exp(-DistCm * ElectrostaticScalars.z);
+						float FElecCm = (KElec * 0.34f * Screen) / (DistM * DistM + 0.018f);
+						ElecAccum += Dir * FElecCm;
+					}
+
+					if (Capillary > 1e-4f && DistCm > 1.2f)
+					{
+						float FCapCm = Capillary * 135.0f * exp(-DistCm / 9.0f);
+						ElecAccum -= Dir * FCapCm;
+					}
+
+					if (n < 4u && FluidScalars.w > 1e-4f)
+					{
+						NbVelAccum += (NbNode.Position - NbNode.PrevPosition) * InvSubDt;
+						NbVelCount += 1.0f;
+					}
+				}
+			}
+
+			float ElecMask = pow(max(T, 0.0f), 0.95f) * SubDt * InvMass;
+			Vel += ElecAccum * ElecMask;
+
+			if (NbVelCount > 0.0f && FluidScalars.w > 1e-4f)
+			{
+				float3 AvgNbVel = NbVelAccum / NbVelCount;
+				float ViscBlend = min(0.65f, FluidScalars.w * SubDt * 8.0f * (0.2f + 0.8f * T));
+				Vel += (AvgNbVel - Vel) * ViscBlend;
+			}
+
+			// Clamp peak speed & integrate prediction
+			float Speed = length(Vel);
+			if (Speed > MaxSpeedCmS)
+			{
+				Vel *= (MaxSpeedCmS / Speed);
+			}
+			Vel *= Damp;
+
+			Node.PrevPosition = Node.Position;
+			Node.Position += Vel * SubDt;
+
+			// 6. Follicle emergence cone protection at s=1
+			if (k == 1u)
+			{
+				float RootFlex1 = min(0.32f, 0.14f + DragAndMemoryScalars.z * 0.042f);
+				Node.Position = lerp(Node.Position, RestWorld, RootFlex1);
+
+				float3 RestDir = normalize(RestWorld - RootWorld + float3(0.0f, 0.0f, -1e-4f));
+				float3 CurrVec = Node.Position - RootWorld;
+				float CurrLen = length(CurrVec);
+				if (CurrLen > 1e-4f)
+				{
+					float3 CurrDir = CurrVec / CurrLen;
+					float CosCone = dot(CurrDir, RestDir);
+					float MinCos = 0.55f; // ~56-62 deg cone
+					if (CosCone < MinCos)
+					{
+						float3 PerpCone = CurrDir - CosCone * RestDir;
+						float PerpLen = length(PerpCone);
+						float SinMax = 0.8352f;
+						float3 ClampedDir = (PerpLen > 1e-4f)
+							? normalize(RestDir * MinCos + (PerpCone / PerpLen) * SinMax)
+							: RestDir;
+						Node.Position = RootWorld + ClampedDir * Node.RestSegLength;
+					}
+				}
+			}
+
+			// 7. FTL / XPBD distance constraint toward parent node
+			float3 SegVec = Node.Position - ParentPos;
+			float SegLen = max(length(SegVec), 1e-5f);
+			float TargetLen = Node.RestSegLength;
+			float AlphaXPBD = HeadCenterLocalAndCount.w / max(SubDt * SubDt, 1e-6f);
+			float XPBDWeight = 1.0f / (1.0f + AlphaXPBD * 1e-4f);
+			float FTLGain = saturate(PhysicsScalars.z * XPBDWeight);
+			float3 ConstrainedPos = ParentPos + (SegVec / SegLen) * TargetLen;
+			Node.Position = lerp(Node.Position, ConstrainedPos, FTLGain);
+
+			// 8. Full 4-ellipsoid + 3-capsule SDF collision projection with tangential Coulomb friction
+			ProjectWorldCollidersWithFriction(Node.Position, Node.PrevPosition, 0.48f, ContactFriction);
+
+			GuideNodes[Idx] = Node;
+		}
+	}
+}
+
+// -----------------------------------------------------------------------------
+// GPU Skinning Helpers: C1 Uniform Quadratic B-Spline & Shortest-Arc Rotation
+// -----------------------------------------------------------------------------
+float3 SampleGuideLocal(bool bUseSim, uint GuideIdx, int SegIdx)
+{
+	int MaxS = max(int(SegmentsPerStrand) - 1, 0);
+	int ClampedSeg = clamp(SegIdx, 0, MaxS);
+	uint Idx = GuideIdx * SegmentsPerStrand + uint(ClampedSeg);
+	if (bUseSim)
+	{
+		return mul(float4(GuideNodes[Idx].Position, 1.0f), InvHeadWorldTransform).xyz;
+	}
+	return GuideRestLocal[Idx].xyz;
+}
+
+float3 SampleGuideLocalPhantom(bool bUseSim, uint GuideIdx, int SegIdx)
+{
+	int MaxS = max(int(SegmentsPerStrand) - 1, 1);
+	if (SegIdx < 0)
+	{
+		return 2.0f * SampleGuideLocal(bUseSim, GuideIdx, 0) - SampleGuideLocal(bUseSim, GuideIdx, 1);
+	}
+	if (SegIdx > MaxS)
+	{
+		return 2.0f * SampleGuideLocal(bUseSim, GuideIdx, MaxS) - SampleGuideLocal(bUseSim, GuideIdx, MaxS - 1);
+	}
+	return SampleGuideLocal(bUseSim, GuideIdx, SegIdx);
+}
+
+// Evaluates C1-continuous uniform quadratic B-spline position & unit tangent
+void EvalGuideSpline(bool bUseSim, uint GuideIdx, float T, out float3 OutPos, out float3 OutTan)
+{
+	float MaxS = float(max(int(SegmentsPerStrand) - 1, 1));
+	float F = saturate(T) * MaxS;
+	int I = clamp(int(floor(F + 0.5f)), 0, int(MaxS));
+	float U = clamp(F - float(I), -0.5f, 0.5f);
+
+	float3 PPrev = SampleGuideLocalPhantom(bUseSim, GuideIdx, I - 1);
+	float3 PCurr = SampleGuideLocalPhantom(bUseSim, GuideIdx, I);
+	float3 PNext = SampleGuideLocalPhantom(bUseSim, GuideIdx, I + 1);
+
+	float WA = 0.5f * (0.5f - U) * (0.5f - U);
+	float WB = 0.75f - U * U;
+	float WC = 0.5f * (0.5f + U) * (0.5f + U);
+	OutPos = PPrev * WA + PCurr * WB + PNext * WC;
+
+	float DA = -(0.5f - U);
+	float DB = -2.0f * U;
+	float DC = (0.5f + U);
+	float3 RawTan = PPrev * DA + PCurr * DB + PNext * DC;
+	OutTan = SafeNormalize(RawTan, float3(0.0f, 0.0f, -1.0f));
+}
+
+// Rotates vector V along shortest arc from unit direction A to unit direction B
+float3 RotateShortestArc(float3 V, float3 A, float3 B)
+{
+	float D = dot(A, B);
+	if (D > 0.9995f)
+	{
+		return V;
+	}
+	if (D < -0.9995f)
+	{
+		float3 Ortho = (abs(A.x) < 0.8f) ? float3(1.0f, 0.0f, 0.0f) : float3(0.0f, 1.0f, 0.0f);
+		float3 Axis = SafeNormalize(cross(A, Ortho), float3(0.0f, 1.0f, 0.0f));
+		return -V + 2.0f * dot(V, Axis) * Axis;
+	}
+	float3 C = cross(A, B);
+	float K = 1.0f / (1.0f + D);
+	return V * D + cross(C, V) + C * (dot(C, V) * K);
+}
+
+// -----------------------------------------------------------------------------
+// Kernel 2: StrandFluid 3D Passive Strand GPU Skinning & Silhouette Ribbon Width
+// -----------------------------------------------------------------------------
+[numthreads(64, 1, 1)]
+void CS_CouplePassiveStrands(uint3 DispatchThreadId : SV_DispatchThreadID)
+{
+	uint StrandIdx = DispatchThreadId.x;
+	uint EffectiveActiveStrands = (ActiveStrandCount > 0u) ? min(ActiveStrandCount, NumPassiveStrands) : NumPassiveStrands;
+	if (StrandIdx >= EffectiveActiveStrands || SegmentsPerStrand < 2u)
+	{
+		return;
+	}
+
+	FPassiveBinding Bind = PassiveBindings[StrandIdx];
+	uint G0 = min(Bind.GuideIndices.x, max(NumGuides, 1u) - 1u);
+	uint G1 = min(Bind.GuideIndices.y, max(NumGuides, 1u) - 1u);
+	uint G2 = min(Bind.GuideIndices.z, max(NumGuides, 1u) - 1u);
+
+	float W0 = Bind.WeightsAndSeed.x;
+	float W1 = Bind.WeightsAndSeed.y;
+	float W2 = Bind.WeightsAndSeed.z;
+	float Seed = Bind.WeightsAndSeed.w;
+
+	float CancelScale = 1.0f - saturate(PhysicsScalars.w);
+	float Wetness = saturate(FluidMotionScalars.w * 1.35f * CancelScale);
+	float KElecMag = min(max((ElectrostaticScalars.x * abs(ElectrostaticScalars.x)) * ElectrostaticScalars.y * CancelScale, 0.0f), 1.8f);
+	float LODWidthScale = max(StyleAndLODScalars.x, 0.1f);
+	float ThreadVar = lerp(0.76f, 1.18f, frac(Seed * 17.31f));
+	float IsFlyaway = step(0.92f, Seed);
+	float Coupling = saturate(ElectrostaticScalars.w);
+
+	uint OutBase = StrandIdx * SegmentsPerStrand;
+
+	for (uint k = 0u; k < SegmentsPerStrand; ++k)
+	{
+		float T = float(k) / float(SegmentsPerStrand - 1u);
+
+		float3 S0, S1, S2, ST0, ST1, ST2;
+		EvalGuideSpline(true, G0, T, S0, ST0);
+		EvalGuideSpline(true, G1, T, S1, ST1);
+		EvalGuideSpline(true, G2, T, S2, ST2);
+
+		float3 R0, R1, R2, RT0, RT1, RT2;
+		EvalGuideSpline(false, G0, T, R0, RT0);
+		EvalGuideSpline(false, G1, T, R1, RT1);
+		EvalGuideSpline(false, G2, T, R2, RT2);
+
+		float3 SimCenter = S0 * W0 + S1 * W1 + S2 * W2;
+		float3 SimTan    = SafeNormalize(ST0 * W0 + ST1 * W1 + ST2 * W2, float3(0.0f, 0.0f, -1.0f));
+		float3 RestTan   = SafeNormalize(RT0 * W0 + RT1 * W1 + RT2 * W2, float3(0.0f, 0.0f, -1.0f));
+
+		float4 DeltaRad = PassiveDeltasLocal[OutBase + k];
+		float3 RotDelta = RotateShortestArc(DeltaRad.xyz, RestTan, SimTan);
+
+		// Tip clumping + asymmetric coupling modulation
+		float ClumpAmount = StyleAndLODScalars.y * pow(T, 1.85f);
+		float3 ClumpedCenter = lerp(SimCenter, S0, ClumpAmount);
+		float DeltaWeight = (1.0f - ClumpAmount * 0.72f) * lerp(1.0f, 0.85f, Coupling * 0.25f);
+		float3 LocalPos = ClumpedCenter + RotDelta * DeltaWeight;
+
+		// Subtle thread micro-separation + electrostatic/frizz dispersion (cm scale)
+		float3 OrthoRef = (abs(SimTan.z) < 0.9f) ? float3(0.0f, 0.0f, 1.0f) : float3(1.0f, 0.0f, 0.0f);
+		float3 OrthoA = SafeNormalize(cross(SimTan, OrthoRef), float3(1.0f, 0.0f, 0.0f));
+		float3 OrthoB = cross(SimTan, OrthoA);
+
+		float CrownSep = (0.14f * (1.0f - 0.35f * T)) * smoothstep(0.0f, 0.07f, T) * (1.0f - 0.55f * Wetness);
+		float ThreadAngle = Seed * 73.1337f + T * 2.4f;
+		LocalPos += (OrthoA * cos(ThreadAngle) + OrthoB * sin(ThreadAngle)) * CrownSep;
+
+		float DispAmp = (StyleAndLODScalars.z * 0.40f + KElecMag * 0.38f) * pow(T, 0.95f);
+		float DispAngle = Seed * 43.9822f + T * 5.2f;
+		LocalPos += (OrthoA * cos(DispAngle) + OrthoB * sin(DispAngle)) * DispAmp;
+
+		// 7-primitive local collider clamp (+0.30 cm ribbon safety margin)
+		LocalPos = ClampLocalColliders(LocalPos, 0.30f);
+
+		float3 FinalPos = mul(float4(LocalPos, 1.0f), HeadWorldTransform).xyz;
+		float3 WorldTan = SafeNormalize(mul(float4(SimTan, 0.0f), HeadWorldTransform).xyz, float3(0.0f, 0.0f, -1.0f));
+
+		// LOD + silhouette-adaptive ribbon half-width
+		float3 ViewDir = SafeNormalize(CameraWorldPosAndCardWidth.xyz - FinalPos, float3(1.0f, 0.0f, 0.0f));
+		float GrazingBoost = lerp(1.35f, 1.0f, abs(dot(ViewDir, WorldTan)));
+		float BaseRadius = (DeltaRad.w > 0.001f) ? DeltaRad.w : (CameraWorldPosAndCardWidth.w * 0.5f);
+		float HalfWidth = BaseRadius * LODWidthScale * ThreadVar * lerp(1.0f, 0.58f, IsFlyaway) * GrazingBoost;
+
+		OutStrandVertices[OutBase + k] = float4(FinalPos, HalfWidth);
+	}
+}

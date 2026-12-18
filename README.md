@@ -1,0 +1,58 @@
+# Crimson Zero (UE 5.8)
+
+Unified Unreal Engine 5.8 (`UE_5.8`) repository for **Crimson Zero**, combining modular rhythm hack-and-slash combat, custom GPU PBD/electrostatic hair physics, Quartz + MetaSounds adaptive music, and camera dither occlusion.
+
+## Target Workstation & Engine
+- **Engine:** Unreal Engine `5.8` (`UE_5.8`, DX12, Lumen, Virtual Shadow Maps, TSR)
+- **Target Hardware:** Windows 11, AMD Ryzen 7 9800X3D, AMD Radeon RX 7800 XT (16GB VRAM)
+
+## Prerequisites
+1. **Unreal Engine 5.8** installed at `C:\Program Files\Epic Games\UE_5.8`.
+2. **Git & Git LFS** (`git lfs install` before cloning or committing binaries).
+3. **Visual Studio 2022 (17.8+) or Build Tools 2022** with:
+   - *Desktop development with C++*
+   - *Game development with C++*
+   - Windows 10/11 SDK
+   > **Note:** C++ compilation of the 4 modular plugins (`CrimsonZeroCore`, `HairPhysics`, `AdaptiveMusic`, `DitherOcclusion`) requires MSVC/Visual Studio 2022 installed on Windows.
+
+## Modular Plugin Architecture
+- `Plugins/CrimsonZeroCore` — Quantized rhythm combat (`D→SSS` Style Rank), 4-band frequency counterplay, weapon cycling, `0.5s` Telegraph Sight cues, and Rift room state loop.
+- `Plugins/HairPhysics` — Custom C++ + HLSL RDG compute PBD/XPBD solver (`Shaders/Private/HairPBDSolver.usf`) supporting hybrid guide-cards, asymmetric guide→passive coupling, silhouette-adaptive cards, Debye-Hückel electrostatics, and `.hairbin` v1 grooms.
+- `Plugins/AdaptiveMusic` — `UAdaptiveMusicSubsystem` owning a Quartz Clock (`CrimsonZeroMasterClock`), MetaSound parameter bridge, `audio_manifest.json` loader, and beat/bar timing evaluator.
+- `Plugins/DitherOcclusion` — Camera-to-target sweep component (`UDitherOcclusionComponent`) + `MPC_DitherOcclusion` / `MF_CrimsonDitherOcclusion` (`DitherTemporalAA`).
+
+## Setup & Build (Windows PowerShell)
+1. **Generate Visual Studio project files & compile Editor target:**
+   ```powershell
+   & "C:\Program Files\Epic Games\UE_5.8\Engine\Binaries\DotNET\UnrealBuildTool\UnrealBuildTool.exe" `
+     CrimsonZeroEditor Win64 Development `
+     -Project="$PWD\CrimsonZero.uproject" -WaitMutex -FromMsBuild
+   ```
+2. **Bootstrap UE 5.8 starter assets** (`MPC_DitherOcclusion`, `MF_CrimsonDitherOcclusion`, `SMX_*` submixes, `MS_CrimsonZeroMusic`):
+   ```powershell
+   & "C:\Program Files\Epic Games\UE_5.8\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" `
+     "$PWD\CrimsonZero.uproject" -ExecutePythonScript="$PWD\Tools\ue5_bootstrap_vertical_slice.py" -unattended -nop4
+   ```
+
+## Flow Music Asset Pipeline
+1. Keep uncompressed 24-bit/96kHz Flow Music master exports in `AudioMasters_Local/` (gitignored, never pushed to GitHub LFS).
+2. Export loop-trimmed **48kHz / 16-bit PCM `.wav`** stems into `Content/Audio/Music/<State>/` (`Exploration`, `Tension`, `Combat`, `Boss`, `Stingers`) and SFX into `Content/Audio/SFX/<Category>/`.
+3. Follow the strict naming convention:
+   - **Music stems:** `MUS_<State>_<BPM>BPM_<Key>_<StemRole>.wav` (e.g., `MUS_Combat_128BPM_Dm_Drums.wav`)
+   - **SFX:** `SFX_<Category>_<Action>_<Variant>.wav` (e.g., `SFX_Combat_CrimsonSlash_01.wav`)
+4. Register track metadata, loop bar ranges, and intensity layers in [`Content/Audio/audio_manifest.json`](Content/Audio/audio_manifest.json).
+5. Validate naming & LFS file sizes locally before importing:
+   ```powershell
+   python Tools/flow_music_sync.py --validate-only
+   ```
+   Or batch-import inside UE 5.8 Editor:
+   ```powershell
+   & "C:\Program Files\Epic Games\UE_5.8\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" `
+     "$PWD\CrimsonZero.uproject" -ExecutePythonScript="$PWD\Tools\flow_music_sync.py" -unattended -nop4
+   ```
+
+## Milestone Roadmap
+- **M0 — Repo Bootstrap (Current):** Modular `.uproject` + 4 plugins, `.gitignore`/`.gitattributes` (LFS), `PROJECT_BIBLE.md`, Flow Music pipeline, UE 5.8 bootstrap scripts.
+- **M1 — Minimal Playable Vertical Slice:** Single Rift Arena (`L_VerticalSlice_RiftArena`), Aria/Zero movement + beat-graded slash/parry, Quartz+MetaSounds 4-state stem crossfade, `DitherOcclusion` active on arena pillars.
+- **M2 — GPU HairPhysics & `.hairbin` / Card Coupling:** Full RDG compute dispatch wired to `UHairPhysicsComponent` + Niagara/VertexFactory rendering, electrostatic/mana-cancellation gameplay coupling.
+- **M3 — Rift Dungeon Loop & Boss Encounter:** Multi-room Rift progression (`Exploration → Tension → Combat → Boss`), Telegraph Sight boss encounter, and AMD FSR / 4K capture polish.

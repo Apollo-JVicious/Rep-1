@@ -1,0 +1,44 @@
+# Unreal Engine 5.8 generated & local cache directories
+Binaries/
+Intermediate/
+Saved/
+DerivedDataCache/
+Build/
+Platforms/*/Binaries/
+Platforms/*/Intermediate/
+Plugins/*/Binaries/
+Plugins/*/Intermediate/
+Plugins/*/Saved/
+
+# Visual Studio / Rider / VS Code / IDE caches
+.vs/
+.vscode/
+.idea/
+*.sln
+*.suo
+*.opensdf
+*.sdf
+*.user
+*.VC.db
+*.VC.opendb
+*.code-workspace
+
+# Build & runtime logs
+*.log
+*.tmp
+CrashReportClient/
+
+# Python caches & virtual environments
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+
+# OS metadata
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Uncompressed Flow Music master exports (kept locally off-repo to protect Git LFS limits)
+AudioMasters_Local/

@@ -1,0 +1,184 @@
+{
+  "schema_version": "1.0.0",
+  "naming_convention": {
+    "music": "MUS_<State>_<BPM>BPM_<Key>_<StemRole>.wav",
+    "sfx": "SFX_<Category>_<Action>_<Var>.wav",
+    "key_filename_note": "Use Fsm in filenames for F#m so UE5 asset names avoid '#'"
+  },
+  "master_backup_dir": "AudioMasters_Local",
+  "max_repo_wav_mb": 35,
+  "tracks": [
+    {
+      "track_id": "CZ_Exploration_01",
+      "state": "Exploration",
+      "bpm": 96,
+      "time_sig_num": 4,
+      "time_sig_den": 4,
+      "key": "Am",
+      "loop_start_bar": 1,
+      "loop_end_bar": 33,
+      "pickup_beats": 0,
+      "transition_quantization": "Bar",
+      "master_backup_ref": "AudioMasters_Local/Music/CZ_Exploration_01_96BPM_Am_Master.wav",
+      "stems": [
+        {
+          "role": "Base",
+          "wav_path": "Content/Audio/Music/Exploration/MUS_Exploration_96BPM_Am_Base.wav",
+          "min_intensity": 0.0,
+          "max_intensity": 1.0,
+          "fade_beats": 4.0
+        },
+        {
+          "role": "Drums",
+          "wav_path": "Content/Audio/Music/Exploration/MUS_Exploration_96BPM_Am_Drums.wav",
+          "min_intensity": 0.1,
+          "max_intensity": 0.35,
+          "fade_beats": 4.0
+        },
+        {
+          "role": "Bass",
+          "wav_path": "Content/Audio/Music/Exploration/MUS_Exploration_96BPM_Am_Bass.wav",
+          "min_intensity": 0.25,
+          "max_intensity": 0.6,
+          "fade_beats": 4.0
+        },
+        {
+          "role": "Lead",
+          "wav_path": "Content/Audio/Music/Exploration/MUS_Exploration_96BPM_Am_Lead.wav",
+          "min_intensity": 0.6,
+          "max_intensity": 0.9,
+          "fade_beats": 4.0
+        }
+      ]
+    },
+    {
+      "track_id": "CZ_Tension_01",
+      "state": "Tension",
+      "bpm": 112,
+      "time_sig_num": 4,
+      "time_sig_den": 4,
+      "key": "Dm",
+      "loop_start_bar": 1,
+      "loop_end_bar": 33,
+      "pickup_beats": 0,
+      "transition_quantization": "Bar",
+      "master_backup_ref": "AudioMasters_Local/Music/CZ_Tension_01_112BPM_Dm_Master.wav",
+      "stems": [
+        {
+          "role": "Base",
+          "wav_path": "Content/Audio/Music/Tension/MUS_Tension_112BPM_Dm_Base.wav",
+          "min_intensity": 0.0,
+          "max_intensity": 1.0,
+          "fade_beats": 4.0
+        },
+        {
+          "role": "Drums",
+          "wav_path": "Content/Audio/Music/Tension/MUS_Tension_112BPM_Dm_Drums.wav",
+          "min_intensity": 0.1,
+          "max_intensity": 0.35,
+          "fade_beats": 2.0
+        },
+        {
+          "role": "Bass",
+          "wav_path": "Content/Audio/Music/Tension/MUS_Tension_112BPM_Dm_Bass.wav",
+          "min_intensity": 0.25,
+          "max_intensity": 0.6,
+          "fade_beats": 2.0
+        },
+        {
+          "role": "Lead",
+          "wav_path": "Content/Audio/Music/Tension/MUS_Tension_112BPM_Dm_Lead.wav",
+          "min_intensity": 0.6,
+          "max_intensity": 0.9,
+          "fade_beats": 2.0
+        }
+      ]
+    },
+    {
+      "track_id": "CZ_Combat_01",
+      "state": "Combat",
+      "bpm": 128,
+      "time_sig_num": 4,
+      "time_sig_den": 4,
+      "key": "Dm",
+      "loop_start_bar": 1,
+      "loop_end_bar": 33,
+      "pickup_beats": 0,
+      "transition_quantization": "Bar",
+      "master_backup_ref": "AudioMasters_Local/Music/CZ_Combat_01_128BPM_Dm_Master.wav",
+      "stems": [
+        {
+          "role": "Base",
+          "wav_path": "Content/Audio/Music/Combat/MUS_Combat_128BPM_Dm_Base.wav",
+          "min_intensity": 0.0,
+          "max_intensity": 1.0,
+          "fade_beats": 2.0
+        },
+        {
+          "role": "Drums",
+          "wav_path": "Content/Audio/Music/Combat/MUS_Combat_128BPM_Dm_Drums.wav",
+          "min_intensity": 0.1,
+          "max_intensity": 0.35,
+          "fade_beats": 1.0
+        },
+        {
+          "role": "Bass",
+          "wav_path": "Content/Audio/Music/Combat/MUS_Combat_128BPM_Dm_Bass.wav",
+          "min_intensity": 0.25,
+          "max_intensity": 0.6,
+          "fade_beats": 1.0
+        },
+        {
+          "role": "Lead",
+          "wav_path": "Content/Audio/Music/Combat/MUS_Combat_128BPM_Dm_Lead.wav",
+          "min_intensity": 0.6,
+          "max_intensity": 0.9,
+          "fade_beats": 1.0
+        }
+      ]
+    },
+    {
+      "track_id": "CZ_Boss_01",
+      "state": "Boss",
+      "bpm": 140,
+      "time_sig_num": 4,
+      "time_sig_den": 4,
+      "key": "F#m",
+      "loop_start_bar": 1,
+      "loop_end_bar": 33,
+      "pickup_beats": 0,
+      "transition_quantization": "Bar",
+      "master_backup_ref": "AudioMasters_Local/Music/CZ_Boss_01_140BPM_Fsm_Master.wav",
+      "stems": [
+        {
+          "role": "Base",
+          "wav_path": "Content/Audio/Music/Boss/MUS_Boss_140BPM_Fsm_Base.wav",
+          "min_intensity": 0.0,
+          "max_intensity": 1.0,
+          "fade_beats": 2.0
+        },
+        {
+          "role": "Drums",
+          "wav_path": "Content/Audio/Music/Boss/MUS_Boss_140BPM_Fsm_Drums.wav",
+          "min_intensity": 0.1,
+          "max_intensity": 0.35,
+          "fade_beats": 1.0
+        },
+        {
+          "role": "Bass",
+          "wav_path": "Content/Audio/Music/Boss/MUS_Boss_140BPM_Fsm_Bass.wav",
+          "min_intensity": 0.25,
+          "max_intensity": 0.6,
+          "fade_beats": 1.0
+        },
+        {
+          "role": "Lead",
+          "wav_path": "Content/Audio/Music/Boss/MUS_Boss_140BPM_Fsm_Lead.wav",
+          "min_intensity": 0.6,
+          "max_intensity": 0.9,
+          "fade_beats": 1.0
+        }
+      ]
+    }
+  ]
+}
