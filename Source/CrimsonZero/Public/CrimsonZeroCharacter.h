@@ -6,11 +6,13 @@
 
 class ACrimsonCollectibleActor;
 class ACrimsonDoorPortalActor;
+class ACrimsonEnemyActor;
 class UAnimSequence;
 class UCameraComponent;
 class UCrimsonRhythmCombatComponent;
 class UDitherOcclusionComponent;
 class UHairPhysicsComponent;
+class UPointLightComponent;
 class USpringArmComponent;
 class UStaticMeshComponent;
 
@@ -24,10 +26,10 @@ enum class ECrimsonHeroId : uint8
 /**
  * ACrimsonZeroCharacter
  *
- * Playable third-person character supporting Zero and Aria profiles,
- * DitherOcclusion interior wall cutaway, StrandFluid HairPhysics,
- * 3-move RhythmCombat (Light Strike, Heavy Crimson Cleave, Rhythm Dash),
- * Health/Resonance resources, and speed-driven Walk/Run animation playback.
+ * Playable third-person character supporting Zero (Telegraph Sight +
+ * Mana-Cancellation Counter) and Aria (Crimson Awakening), DitherOcclusion,
+ * StrandFluid HairPhysics, 3-move RhythmCombat with lunge/hit-stop/camera-punch,
+ * Health/Resonance, and Sanctuary respawn.
  */
 UCLASS()
 class CRIMSONZERO_API ACrimsonZeroCharacter : public ACharacter
@@ -38,6 +40,7 @@ public:
 	ACrimsonZeroCharacter();
 
 	virtual void BeginPlay() override;
+	virtual void EndPlay(const EEndPlayReason::Type EndPlayReason) override;
 	virtual void Tick(float DeltaTime) override;
 	virtual void SetupPlayerInputComponent(class UInputComponent* PlayerInputComponent) override;
 
@@ -61,6 +64,24 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "CrimsonZero|Combat")
 	void PerformRhythmDash();
+
+	UFUNCTION(BlueprintCallable, Category = "CrimsonZero|Combat")
+	void ActivateCrimsonAwakening();
+
+	UFUNCTION(BlueprintCallable, Category = "CrimsonZero|Combat")
+	void DeactivateCrimsonAwakening();
+
+	UFUNCTION(BlueprintPure, Category = "CrimsonZero|Combat")
+	bool IsCrimsonAwakeningActive() const { return bCrimsonAwakeningActive; }
+
+	UFUNCTION(BlueprintPure, Category = "CrimsonZero|Combat")
+	bool IsDefeated() const { return bIsDefeated; }
+
+	UFUNCTION(BlueprintPure, Category = "CrimsonZero|Combat")
+	bool IsTelegraphSightActive() const { return bTelegraphSightActive; }
+
+	UFUNCTION(BlueprintPure, Category = "CrimsonZero|Combat")
+	int32 GetPerfectHitPercentage() const;
 
 	UFUNCTION(BlueprintCallable, Category = "CrimsonZero|Interaction")
 	void SetNearbyDoor(ACrimsonDoorPortalActor* Door);
@@ -94,6 +115,9 @@ public:
 
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CrimsonZero|Attachments")
 	TObjectPtr<UStaticMeshComponent> WeaponAttachmentMesh;
+
+	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CrimsonZero|Attachments")
+	TObjectPtr<UPointLightComponent> WeaponGlowLight;
 
 	UPROPERTY(EditAnywhere, BlueprintReadWrite, Category = "CrimsonZero|Attachments")
 	bool bUseExternalHairMesh = false;
@@ -149,6 +173,26 @@ protected:
 	float DashRemaining = 0.0f;
 	FVector DashDirection = FVector::ZeroVector;
 	float TimeSinceLastCombat = 5.0f;
+	bool bIsSprinting = false;
+
+	// Combat feel: hit-stop, camera punch, weapon glow flare, accuracy
+	float HitStopRemaining = 0.0f;
+	TArray<TWeakObjectPtr<ACrimsonEnemyActor>> HitStopEnemies;
+	float CameraPunchRemaining = 0.0f;
+	float WeaponGlowFlareRemaining = 0.0f;
+	int32 TotalStrikes = 0;
+	int32 PerfectStrikes = 0;
+
+	// Signature abilities & defeat/respawn
+	bool bTelegraphSightActive = false;
+	bool bCrimsonAwakeningActive = false;
+	bool bIsDefeated = false;
+	float RespawnTimerRemaining = 0.0f;
+
+	void TriggerHitStop(float DurationSeconds = 0.045f);
+	void TriggerCameraPunch(float DurationSeconds = 0.18f);
+	void FlareWeaponGlow(const FLinearColor& Color, float Lumens, float DurationSeconds);
+	void UpdateMovementSpeed();
 
 	void MoveForward(float Value);
 	void MoveRight(float Value);
@@ -160,6 +204,7 @@ protected:
 	void HandleAttack();
 	void HandleHeavyAttack();
 	void HandleDash();
+	void HandleAwaken();
 	void HandleSwitchWorld();
 	void HandleReturnTitle();
 

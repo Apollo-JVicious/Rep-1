@@ -81,6 +81,7 @@ void ACrimsonCollectibleActor::ActivateShrine(ACrimsonZeroCharacter* Activator)
 
 	if (ACrimsonZeroPlayerController* PC = Cast<ACrimsonZeroPlayerController>(Activator->GetController()))
 	{
+		PC->NotifyWaveReset();
 		PC->ShowHitGradePopup(TEXT("TRIAL SHRINE ACTIVATED!"));
 	}
 

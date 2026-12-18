@@ -95,6 +95,13 @@ void ACrimsonZeroPlayerController::BeginPlay()
 			? TEXT("Crimson Forest — Woodland Cabin")
 			: TEXT("Lumeris Academy — Room 9");
 
+		TotalZoneEnemies = 0;
+		for (TActorIterator<ACrimsonEnemyActor> It(GetWorld()); It; ++It)
+		{
+			++TotalZoneEnemies;
+		}
+		DefeatedEnemies = 0;
+
 		FInputModeGameOnly InputMode;
 		SetInputMode(InputMode);
 		bShowMouseCursor = false;
@@ -117,6 +124,10 @@ void ACrimsonZeroPlayerController::BeginPlay()
 
 void ACrimsonZeroPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	if (UWorld* World = GetWorld())
+	{
+		UGameplayStatics::SetGlobalTimeDilation(World, 1.0f);
+	}
 	GetWorldTimerManager().ClearTimer(MusicEscalationTimerHandle);
 	UnmountViewportWidget();
 
@@ -184,6 +195,12 @@ void ACrimsonZeroPlayerController::NotifyEnemyDefeated(const FString& EnemyName,
 	}
 }
 
+void ACrimsonZeroPlayerController::NotifyWaveReset()
+{
+	DefeatedEnemies = 0;
+	EngagedBoss = nullptr;
+}
+
 void ACrimsonZeroPlayerController::ShowHitGradePopup(const FString& PopupText)
 {
 	HitPopupText = FText::FromString(PopupText);
@@ -192,16 +209,19 @@ void ACrimsonZeroPlayerController::ShowHitGradePopup(const FString& PopupText)
 
 void ACrimsonZeroPlayerController::CZ_PlayZero()
 {
+	UGameplayStatics::SetGlobalTimeDilation(GetWorld(), 1.0f);
 	UGameplayStatics::OpenLevel(this, FName(TEXT("/Game/Maps/L_Zero_Academy")));
 }
 
 void ACrimsonZeroPlayerController::CZ_PlayAria()
 {
+	UGameplayStatics::SetGlobalTimeDilation(GetWorld(), 1.0f);
 	UGameplayStatics::OpenLevel(this, FName(TEXT("/Game/Maps/L_Aria_Forest")));
 }
 
 void ACrimsonZeroPlayerController::CZ_Title()
 {
+	UGameplayStatics::SetGlobalTimeDilation(GetWorld(), 1.0f);
 	UGameplayStatics::OpenLevel(this, FName(TEXT("/Game/Maps/L_TitleScreen")));
 }
 
@@ -325,6 +345,69 @@ void ACrimsonZeroPlayerController::CZ_TestBoss()
 	}
 }
 
+void ACrimsonZeroPlayerController::CZ_TestAwakening()
+{
+	ACrimsonZeroCharacter* Hero = Cast<ACrimsonZeroCharacter>(GetPawn());
+	if (!Hero)
+	{
+		return;
+	}
+
+	if (Hero->GetCurrentHero() != ECrimsonHeroId::Aria)
+	{
+		Hero->ApplyHeroProfile(ECrimsonHeroId::Aria);
+	}
+	Hero->AddResources(0.0f, 100.0f);
+	Hero->ActivateCrimsonAwakening();
+}
+
+void ACrimsonZeroPlayerController::CZ_TestCounter()
+{
+	ACrimsonZeroCharacter* Hero = Cast<ACrimsonZeroCharacter>(GetPawn());
+	if (!Hero)
+	{
+		return;
+	}
+
+	for (TActorIterator<ACrimsonEnemyActor> It(GetWorld()); It; ++It)
+	{
+		ACrimsonEnemyActor* Enemy = *It;
+		if (!Enemy->IsDefeated())
+		{
+			const FVector EnemyLoc = Enemy->GetActorLocation();
+			const FVector Dest = EnemyLoc - FVector(0.0f, 320.0f, 0.0f);
+			Hero->SetActorLocation(Dest, false, nullptr, ETeleportType::TeleportPhysics);
+			const FRotator FacingRot = (EnemyLoc - Dest).GetSafeNormal2D().Rotation();
+			Hero->SetActorRotation(FacingRot);
+			SetControlRotation(FRotator(-6.0f, FacingRot.Yaw, 0.0f));
+
+			Enemy->ForceTelegraph();
+			Hero->PerformHeavyCleave();
+			return;
+		}
+	}
+}
+
+void ACrimsonZeroPlayerController::CZ_TestVictory()
+{
+	for (TActorIterator<ACrimsonEnemyActor> It(GetWorld()); It; ++It)
+	{
+		ACrimsonEnemyActor* Enemy = *It;
+		if (!Enemy->IsDefeated())
+		{
+			Enemy->ApplyHit(9999.0f, FVector::ForwardVector, true);
+		}
+	}
+}
+
+void ACrimsonZeroPlayerController::CZ_TestRespawn()
+{
+	if (ACrimsonZeroCharacter* Hero = Cast<ACrimsonZeroCharacter>(GetPawn()))
+	{
+		Hero->TakeCombatDamage(9999.0f);
+	}
+}
+
 void ACrimsonZeroPlayerController::PlayMusicTrack(const FString& AssetPath, bool bLoop)
 {
 	if (CurrentTrackPath == AssetPath && ActiveMusicComponent && ActiveMusicComponent->IsPlaying())
@@ -438,6 +521,11 @@ void ACrimsonZeroPlayerController::MountPlayHUDWidget()
 			.HealthText(TAttribute<FText>::Create(TAttribute<FText>::FGetter::CreateUObject(this, &ACrimsonZeroPlayerController::GetPlayerHealthText)))
 			.ResonancePercent(TAttribute<TOptional<float>>::Create(TAttribute<TOptional<float>>::FGetter::CreateUObject(this, &ACrimsonZeroPlayerController::GetPlayerResonancePercent)))
 			.ResonanceText(TAttribute<FText>::Create(TAttribute<FText>::FGetter::CreateUObject(this, &ACrimsonZeroPlayerController::GetPlayerResonanceText)))
+			.AwakeningBadgeVisibility(TAttribute<EVisibility>::Create(TAttribute<EVisibility>::FGetter::CreateUObject(this, &ACrimsonZeroPlayerController::GetAwakeningBadgeVisibility)))
+			.TelegraphBannerVisibility(TAttribute<EVisibility>::Create(TAttribute<EVisibility>::FGetter::CreateUObject(this, &ACrimsonZeroPlayerController::GetTelegraphBannerVisibility)))
+			.DefeatOverlayVisibility(TAttribute<EVisibility>::Create(TAttribute<EVisibility>::FGetter::CreateUObject(this, &ACrimsonZeroPlayerController::GetDefeatOverlayVisibility)))
+			.VictoryTitleText(TAttribute<FText>::Create(TAttribute<FText>::FGetter::CreateUObject(this, &ACrimsonZeroPlayerController::GetVictoryTitleText)))
+			.VictoryBannerVisibility(TAttribute<EVisibility>::Create(TAttribute<EVisibility>::FGetter::CreateUObject(this, &ACrimsonZeroPlayerController::GetVictoryBannerVisibility)))
 			.HitPopupText(TAttribute<FText>::Create(TAttribute<FText>::FGetter::CreateUObject(this, &ACrimsonZeroPlayerController::GetHitPopupText)))
 			.HitPopupVisibility(TAttribute<EVisibility>::Create(TAttribute<EVisibility>::FGetter::CreateUObject(this, &ACrimsonZeroPlayerController::GetHitPopupVisibility)))
 			.DoorPromptText(TAttribute<FText>::Create(TAttribute<FText>::FGetter::CreateUObject(this, &ACrimsonZeroPlayerController::GetDoorPromptText)))
@@ -507,7 +595,7 @@ FText ACrimsonZeroPlayerController::GetHeroAndZoneText() const
 
 FText ACrimsonZeroPlayerController::GetProgressStatsText() const
 {
-	return FText::FromString(FString::Printf(TEXT("Shards: %d/8  |  Defeated: %d"), CollectedShards, DefeatedEnemies));
+	return FText::FromString(FString::Printf(TEXT("Shards: %d/8  |  Defeated: %d/%d"), CollectedShards, DefeatedEnemies, TotalZoneEnemies));
 }
 
 FText ACrimsonZeroPlayerController::GetBossNameText() const
@@ -616,6 +704,72 @@ FText ACrimsonZeroPlayerController::GetPlayerResonanceText() const
 		return FText::FromString(FString::Printf(TEXT("RESONANCE  %d / %d"), FMath::RoundToInt(Hero->CurrentResonance), FMath::RoundToInt(Hero->MaxResonance)));
 	}
 	return FText::FromString(TEXT("RESONANCE 50 / 100"));
+}
+
+EVisibility ACrimsonZeroPlayerController::GetAwakeningBadgeVisibility() const
+{
+	if (const ACrimsonZeroCharacter* Hero = Cast<ACrimsonZeroCharacter>(GetPawn()))
+	{
+		if (Hero->IsCrimsonAwakeningActive())
+		{
+			return EVisibility::HitTestInvisible;
+		}
+	}
+	return EVisibility::Collapsed;
+}
+
+EVisibility ACrimsonZeroPlayerController::GetTelegraphBannerVisibility() const
+{
+	if (const ACrimsonZeroCharacter* Hero = Cast<ACrimsonZeroCharacter>(GetPawn()))
+	{
+		if (Hero->IsTelegraphSightActive())
+		{
+			return EVisibility::HitTestInvisible;
+		}
+	}
+	return EVisibility::Collapsed;
+}
+
+EVisibility ACrimsonZeroPlayerController::GetDefeatOverlayVisibility() const
+{
+	if (const ACrimsonZeroCharacter* Hero = Cast<ACrimsonZeroCharacter>(GetPawn()))
+	{
+		if (Hero->IsDefeated())
+		{
+			return EVisibility::HitTestInvisible;
+		}
+	}
+	return EVisibility::Collapsed;
+}
+
+FText ACrimsonZeroPlayerController::GetVictoryTitleText() const
+{
+	FString RankName = TEXT("D");
+	int32 PerfectPct = 100;
+
+	if (const ACrimsonZeroCharacter* Hero = Cast<ACrimsonZeroCharacter>(GetPawn()))
+	{
+		PerfectPct = Hero->GetPerfectHitPercentage();
+		if (const UCrimsonRhythmCombatComponent* Combat = Hero->RhythmCombatComponent)
+		{
+			if (const UEnum* RankEnum = StaticEnum<ECrimsonStyleRank>())
+			{
+				RankName = RankEnum->GetNameStringByValue(static_cast<int64>(Combat->GetStyleRank()));
+			}
+		}
+	}
+
+	return FText::FromString(FString::Printf(
+		TEXT("TRIAL COMPLETE — STYLE RANK %s · PERFECT HITS: %d%%"),
+		*RankName,
+		PerfectPct));
+}
+
+EVisibility ACrimsonZeroPlayerController::GetVictoryBannerVisibility() const
+{
+	return (TotalZoneEnemies > 0 && DefeatedEnemies >= TotalZoneEnemies)
+		? EVisibility::HitTestInvisible
+		: EVisibility::Collapsed;
 }
 
 EVisibility ACrimsonZeroPlayerController::GetHitPopupVisibility() const

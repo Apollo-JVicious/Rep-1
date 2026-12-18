@@ -138,7 +138,7 @@ void ACrimsonEnemyActor::Tick(float DeltaTime)
 	case ECrimsonEnemyState::Staggered:
 	{
 		StateTimer += DeltaTime;
-		if (StateTimer >= 0.7f)
+		if (StateTimer >= StaggerDurationCurrent)
 		{
 			SetState(ECrimsonEnemyState::Chase);
 		}
@@ -150,7 +150,7 @@ void ACrimsonEnemyActor::Tick(float DeltaTime)
 	}
 }
 
-void ACrimsonEnemyActor::ApplyHit(float Damage, const FVector& KnockbackDir, bool bStagger)
+void ACrimsonEnemyActor::ApplyHit(float Damage, const FVector& KnockbackDir, bool bStagger, float StaggerDuration)
 {
 	if (CurrentState == ECrimsonEnemyState::Defeated)
 	{
@@ -182,8 +182,18 @@ void ACrimsonEnemyActor::ApplyHit(float Damage, const FVector& KnockbackDir, boo
 
 	if (bStagger || CurrentState == ECrimsonEnemyState::Idle)
 	{
+		StaggerDurationCurrent = FMath::Max(0.1f, StaggerDuration);
 		SetState(bStagger ? ECrimsonEnemyState::Staggered : ECrimsonEnemyState::Chase);
 	}
+}
+
+void ACrimsonEnemyActor::ForceTelegraph()
+{
+	if (CurrentState == ECrimsonEnemyState::Defeated)
+	{
+		return;
+	}
+	SetState(ECrimsonEnemyState::Telegraph);
 }
 
 void ACrimsonEnemyActor::ResetEnemy()

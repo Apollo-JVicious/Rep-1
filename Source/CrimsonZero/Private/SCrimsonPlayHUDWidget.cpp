@@ -22,6 +22,11 @@ void SCrimsonPlayHUDWidget::Construct(const FArguments& InArgs)
 	HealthTextAttr = InArgs._HealthText;
 	ResonancePercentAttr = InArgs._ResonancePercent;
 	ResonanceTextAttr = InArgs._ResonanceText;
+	AwakeningBadgeVisibilityAttr = InArgs._AwakeningBadgeVisibility;
+	TelegraphBannerVisibilityAttr = InArgs._TelegraphBannerVisibility;
+	DefeatOverlayVisibilityAttr = InArgs._DefeatOverlayVisibility;
+	VictoryTitleTextAttr = InArgs._VictoryTitleText;
+	VictoryBannerVisibilityAttr = InArgs._VictoryBannerVisibility;
 	HitPopupTextAttr = InArgs._HitPopupText;
 	HitPopupVisibilityAttr = InArgs._HitPopupVisibility;
 	DoorPromptTextAttr = InArgs._DoorPromptText;
@@ -38,47 +43,15 @@ void SCrimsonPlayHUDWidget::Construct(const FArguments& InArgs)
 	[
 		SNew(SOverlay)
 
-		// Top-Left: Hero + Zone + Shards/Defeated
+		// Top-Left: Hero + Zone + Shards/Defeated + Awakening Badge
 		+ SOverlay::Slot()
 		.HAlign(HAlign_Left)
 		.VAlign(VAlign_Top)
 		.Padding(24.0f, 20.0f)
 		[
-			SNew(SBorder)
-			.BorderImage(WhiteBrush)
-			.BorderBackgroundColor(PanelBg)
-			.Padding(FMargin(16.0f, 10.0f))
-			[
-				SNew(SVerticalBox)
-				+ SVerticalBox::Slot()
-				.AutoHeight()
-				[
-					SNew(STextBlock)
-					.Text(HeroAndZoneTextAttr)
-					.Font(FCoreStyle::GetDefaultFontStyle("Bold", 14))
-					.ColorAndOpacity(GoldAccent)
-				]
-				+ SVerticalBox::Slot()
-				.AutoHeight()
-				.Padding(0.0f, 3.0f, 0.0f, 0.0f)
-				[
-					SNew(STextBlock)
-					.Text(ProgressStatsTextAttr)
-					.Font(FCoreStyle::GetDefaultFontStyle("Bold", 11))
-					.ColorAndOpacity(CyanAccent)
-				]
-			]
-		]
-
-		// Top-Center: Boss HP Bar
-		+ SOverlay::Slot()
-		.HAlign(HAlign_Center)
-		.VAlign(VAlign_Top)
-		.Padding(0.0f, 20.0f, 0.0f, 0.0f)
-		[
-			SNew(SBox)
-			.WidthOverride(420.0f)
-			.Visibility(BossBarVisibilityAttr)
+			SNew(SVerticalBox)
+			+ SVerticalBox::Slot()
+			.AutoHeight()
 			[
 				SNew(SBorder)
 				.BorderImage(WhiteBrush)
@@ -88,25 +61,101 @@ void SCrimsonPlayHUDWidget::Construct(const FArguments& InArgs)
 					SNew(SVerticalBox)
 					+ SVerticalBox::Slot()
 					.AutoHeight()
-					.HAlign(HAlign_Center)
-					.Padding(0.0f, 0.0f, 0.0f, 6.0f)
 					[
 						SNew(STextBlock)
-						.Text(BossNameTextAttr)
-						.Font(FCoreStyle::GetDefaultFontStyle("Bold", 13))
+						.Text(HeroAndZoneTextAttr)
+						.Font(FCoreStyle::GetDefaultFontStyle("Bold", 14))
 						.ColorAndOpacity(GoldAccent)
 					]
 					+ SVerticalBox::Slot()
 					.AutoHeight()
+					.Padding(0.0f, 3.0f, 0.0f, 0.0f)
 					[
-						SNew(SBox)
-						.HeightOverride(12.0f)
+						SNew(STextBlock)
+						.Text(ProgressStatsTextAttr)
+						.Font(FCoreStyle::GetDefaultFontStyle("Bold", 11))
+						.ColorAndOpacity(CyanAccent)
+					]
+				]
+			]
+			+ SVerticalBox::Slot()
+			.AutoHeight()
+			.Padding(0.0f, 8.0f, 0.0f, 0.0f)
+			[
+				SNew(SBorder)
+				.Visibility(AwakeningBadgeVisibilityAttr)
+				.BorderImage(WhiteBrush)
+				.BorderBackgroundColor(FLinearColor(0.35f, 0.04f, 0.06f, 0.92f))
+				.Padding(FMargin(14.0f, 6.0f))
+				[
+					SNew(STextBlock)
+					.Text(FText::FromString(TEXT("CRIMSON AWAKENING ACTIVE")))
+					.Font(FCoreStyle::GetDefaultFontStyle("Bold", 11))
+					.ColorAndOpacity(GoldAccent)
+				]
+			]
+		]
+
+		// Top-Center: Boss HP Bar + Telegraph Sight Focus Banner
+		+ SOverlay::Slot()
+		.HAlign(HAlign_Center)
+		.VAlign(VAlign_Top)
+		.Padding(0.0f, 20.0f, 0.0f, 0.0f)
+		[
+			SNew(SVerticalBox)
+			+ SVerticalBox::Slot()
+			.AutoHeight()
+			.HAlign(HAlign_Center)
+			[
+				SNew(SBox)
+				.WidthOverride(420.0f)
+				.Visibility(BossBarVisibilityAttr)
+				[
+					SNew(SBorder)
+					.BorderImage(WhiteBrush)
+					.BorderBackgroundColor(PanelBg)
+					.Padding(FMargin(16.0f, 10.0f))
+					[
+						SNew(SVerticalBox)
+						+ SVerticalBox::Slot()
+						.AutoHeight()
+						.HAlign(HAlign_Center)
+						.Padding(0.0f, 0.0f, 0.0f, 6.0f)
 						[
-							SNew(SProgressBar)
-							.Percent(BossHealthPercentAttr)
-							.FillColorAndOpacity(CrimsonAccent)
+							SNew(STextBlock)
+							.Text(BossNameTextAttr)
+							.Font(FCoreStyle::GetDefaultFontStyle("Bold", 13))
+							.ColorAndOpacity(GoldAccent)
+						]
+						+ SVerticalBox::Slot()
+						.AutoHeight()
+						[
+							SNew(SBox)
+							.HeightOverride(12.0f)
+							[
+								SNew(SProgressBar)
+								.Percent(BossHealthPercentAttr)
+								.FillColorAndOpacity(CrimsonAccent)
+							]
 						]
 					]
+				]
+			]
+			+ SVerticalBox::Slot()
+			.AutoHeight()
+			.HAlign(HAlign_Center)
+			.Padding(0.0f, 10.0f, 0.0f, 0.0f)
+			[
+				SNew(SBorder)
+				.Visibility(TelegraphBannerVisibilityAttr)
+				.BorderImage(WhiteBrush)
+				.BorderBackgroundColor(FLinearColor(0.04f, 0.16f, 0.24f, 0.92f))
+				.Padding(FMargin(20.0f, 8.0f))
+				[
+					SNew(STextBlock)
+					.Text(FText::FromString(TEXT("[RMB/Q] TELEGRAPH SIGHT — MANA-CANCELLATION COUNTER!")))
+					.Font(FCoreStyle::GetDefaultFontStyle("Bold", 13))
+					.ColorAndOpacity(CyanAccent)
 				]
 			]
 		]
@@ -149,6 +198,58 @@ void SCrimsonPlayHUDWidget::Construct(const FArguments& InArgs)
 					.Font(FCoreStyle::GetDefaultFontStyle("Regular", 10))
 					.ColorAndOpacity(SubtleText)
 				]
+			]
+		]
+
+		// Center Overlay: Trial Victory Banner
+		+ SOverlay::Slot()
+		.HAlign(HAlign_Center)
+		.VAlign(VAlign_Center)
+		[
+			SNew(SBorder)
+			.Visibility(VictoryBannerVisibilityAttr)
+			.BorderImage(WhiteBrush)
+			.BorderBackgroundColor(FLinearColor(0.04f, 0.03f, 0.06f, 0.90f))
+			.Padding(FMargin(32.0f, 20.0f))
+			[
+				SNew(SVerticalBox)
+				+ SVerticalBox::Slot()
+				.AutoHeight()
+				.HAlign(HAlign_Center)
+				[
+					SNew(STextBlock)
+					.Text(VictoryTitleTextAttr)
+					.Font(FCoreStyle::GetDefaultFontStyle("Bold", 20))
+					.ColorAndOpacity(GoldAccent)
+				]
+				+ SVerticalBox::Slot()
+				.AutoHeight()
+				.HAlign(HAlign_Center)
+				.Padding(0.0f, 6.0f, 0.0f, 0.0f)
+				[
+					SNew(STextBlock)
+					.Text(FText::FromString(TEXT("Return to Shrine [E] to replay or [Tab] to switch hero")))
+					.Font(FCoreStyle::GetDefaultFontStyle("Regular", 12))
+					.ColorAndOpacity(SubtleText)
+				]
+			]
+		]
+
+		// Center Overlay: Defeat / Respawn
+		+ SOverlay::Slot()
+		.HAlign(HAlign_Center)
+		.VAlign(VAlign_Center)
+		[
+			SNew(SBorder)
+			.Visibility(DefeatOverlayVisibilityAttr)
+			.BorderImage(WhiteBrush)
+			.BorderBackgroundColor(FLinearColor(0.18f, 0.02f, 0.04f, 0.94f))
+			.Padding(FMargin(36.0f, 22.0f))
+			[
+				SNew(STextBlock)
+				.Text(FText::FromString(TEXT("FALLEN — RETURNING TO SANCTUARY...")))
+				.Font(FCoreStyle::GetDefaultFontStyle("Bold", 22))
+				.ColorAndOpacity(CrimsonAccent)
 			]
 		]
 
@@ -262,7 +363,7 @@ void SCrimsonPlayHUDWidget::Construct(const FArguments& InArgs)
 				.Padding(FMargin(16.0f, 6.0f))
 				[
 					SNew(STextBlock)
-					.Text(FText::FromString(TEXT("WASD: Move | Shift: Sprint | Space: Jump | LMB/F: Strike | RMB/Q: Cleave | Ctrl/C: Dash | E: Interact | Tab: World | F9: Title")))
+					.Text(FText::FromString(TEXT("WASD: Move | Shift: Sprint | Space: Jump | LMB/F: Strike | RMB/Q: Cleave | Ctrl/C: Dash | R: Awaken | E: Interact | Tab: World | F9: Title")))
 					.Font(FCoreStyle::GetDefaultFontStyle("Regular", 10))
 					.ColorAndOpacity(SubtleText)
 				]

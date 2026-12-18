@@ -4,6 +4,7 @@
 #include "Camera/CameraComponent.h"
 #include "Components/CapsuleComponent.h"
 #include "Components/InputComponent.h"
+#include "Components/PointLightComponent.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
 #include "CrimsonCollectibleActor.h"
@@ -14,6 +15,7 @@
 #include "DitherOcclusionComponent.h"
 #include "Engine/SkeletalMesh.h"
 #include "Engine/StaticMesh.h"
+#include "Engine/World.h"
 #include "EngineUtils.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/Controller.h"
@@ -53,6 +55,7 @@ ACrimsonZeroCharacter::ACrimsonZeroCharacter()
 	FollowCamera = CreateDefaultSubobject<UCameraComponent>(TEXT("FollowCamera"));
 	FollowCamera->SetupAttachment(CameraBoom, USpringArmComponent::SocketName);
 	FollowCamera->bUsePawnControlRotation = false;
+	FollowCamera->FieldOfView = 90.0f;
 
 	DitherOcclusionComponent = CreateDefaultSubobject<UDitherOcclusionComponent>(TEXT("DitherOcclusionComponent"));
 	DitherOcclusionComponent->bOcclusionEnabled = true;
@@ -73,6 +76,13 @@ ACrimsonZeroCharacter::ACrimsonZeroCharacter()
 	WeaponAttachmentMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	WeaponAttachmentMesh->SetAbsolute(false, false, true);
 	WeaponAttachmentMesh->SetWorldScale3D(FVector(1.0f));
+
+	WeaponGlowLight = CreateDefaultSubobject<UPointLightComponent>(TEXT("WeaponGlowLight"));
+	WeaponGlowLight->SetupAttachment(WeaponAttachmentMesh);
+	WeaponGlowLight->SetMobility(EComponentMobility::Movable);
+	WeaponGlowLight->SetIntensityUnits(ELightUnits::Lumens);
+	WeaponGlowLight->SetIntensity(0.0f);
+	WeaponGlowLight->SetAttenuationRadius(360.0f);
 }
 
 void ACrimsonZeroCharacter::BeginPlay()
@@ -81,13 +91,106 @@ void ACrimsonZeroCharacter::BeginPlay()
 
 	CurrentHealth = MaxHealth;
 	CurrentResonance = 50.0f;
-	GetCharacterMovement()->MaxWalkSpeed = WalkMaxSpeed;
+	bIsDefeated = false;
+	UpdateMovementSpeed();
 	ApplyHeroProfile(CurrentHero);
+}
+
+void ACrimsonZeroCharacter::EndPlay(const EEndPlayReason::Type EndPlayReason)
+{
+	if (UWorld* World = GetWorld())
+	{
+		UGameplayStatics::SetGlobalTimeDilation(World, 1.0f);
+	}
+	CustomTimeDilation = 1.0f;
+	for (const TWeakObjectPtr<ACrimsonEnemyActor>& WeakEnemy : HitStopEnemies)
+	{
+		if (ACrimsonEnemyActor* Enemy = WeakEnemy.Get())
+		{
+			Enemy->CustomTimeDilation = 1.0f;
+		}
+	}
+	HitStopEnemies.Empty();
+
+	Super::EndPlay(EndPlayReason);
 }
 
 void ACrimsonZeroCharacter::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
+
+	const float UnscaledWorldDelta = GetWorld() ? GetWorld()->GetDeltaSeconds() : DeltaTime;
+
+	// Hit-stop micro-freeze recovery (uses real world delta so 0.08x dilation doesn't stall timer)
+	if (HitStopRemaining > 0.0f)
+	{
+		HitStopRemaining = FMath::Max(0.0f, HitStopRemaining - UnscaledWorldDelta);
+		if (HitStopRemaining <= 0.0f)
+		{
+			CustomTimeDilation = 1.0f;
+			for (const TWeakObjectPtr<ACrimsonEnemyActor>& WeakEnemy : HitStopEnemies)
+			{
+				if (ACrimsonEnemyActor* Enemy = WeakEnemy.Get())
+				{
+					Enemy->CustomTimeDilation = 1.0f;
+				}
+			}
+			HitStopEnemies.Empty();
+		}
+	}
+
+	// Defeat & Sanctuary Respawn timer
+	if (bIsDefeated)
+	{
+		RespawnTimerRemaining = FMath::Max(0.0f, RespawnTimerRemaining - UnscaledWorldDelta);
+		if (RespawnTimerRemaining <= 0.0f)
+		{
+			bIsDefeated = false;
+			CurrentHealth = MaxHealth;
+			CurrentResonance = 50.0f;
+			DeactivateCrimsonAwakening();
+
+			for (TActorIterator<ACrimsonEnemyActor> It(GetWorld()); It; ++It)
+			{
+				It->ResetEnemy();
+			}
+
+			if (ACrimsonZeroPlayerController* PC = Cast<ACrimsonZeroPlayerController>(GetController()))
+			{
+				PC->NotifyWaveReset();
+				PC->CZ_TeleportInterior();
+			}
+		}
+		return;
+	}
+
+	// Camera punch smooth decay
+	if (CameraPunchRemaining > 0.0f)
+	{
+		CameraPunchRemaining = FMath::Max(0.0f, CameraPunchRemaining - UnscaledWorldDelta);
+	}
+	const float TargetFOV = (CameraPunchRemaining > 0.0f) ? 96.0f : 90.0f;
+	const float TargetArm = (CameraPunchRemaining > 0.0f) ? 222.0f : 240.0f;
+	FollowCamera->FieldOfView = FMath::FInterpTo(FollowCamera->FieldOfView, TargetFOV, UnscaledWorldDelta, 14.0f);
+	CameraBoom->TargetArmLength = FMath::FInterpTo(CameraBoom->TargetArmLength, TargetArm, UnscaledWorldDelta, 14.0f);
+
+	// Weapon glow light flare decay (or persistent crimson glow during Aria's Awakening)
+	if (WeaponGlowFlareRemaining > 0.0f)
+	{
+		WeaponGlowFlareRemaining = FMath::Max(0.0f, WeaponGlowFlareRemaining - UnscaledWorldDelta);
+		if (WeaponGlowFlareRemaining <= 0.0f)
+		{
+			if (bCrimsonAwakeningActive)
+			{
+				WeaponGlowLight->SetLightColor(FLinearColor(1.0f, 0.14f, 0.08f));
+				WeaponGlowLight->SetIntensity(1200.0f);
+			}
+			else
+			{
+				WeaponGlowLight->SetIntensity(0.0f);
+			}
+		}
+	}
 
 	if (HeavyAttackCooldown > 0.0f)
 	{
@@ -104,22 +207,50 @@ void ACrimsonZeroCharacter::Tick(float DeltaTime)
 		AddActorWorldOffset(DashDirection * 1100.0f * DeltaTime, true);
 	}
 
-	TimeSinceLastCombat += DeltaTime;
-	if (TimeSinceLastCombat >= 4.0f)
+	// Aria Crimson Awakening drain
+	if (bCrimsonAwakeningActive)
 	{
-		bool bAnyEngaged = false;
-		for (TActorIterator<ACrimsonEnemyActor> It(GetWorld()); It; ++It)
+		CurrentResonance = FMath::Max(0.0f, CurrentResonance - 9.0f * DeltaTime);
+		if (CurrentResonance <= 0.0f)
 		{
-			if (It->IsEngaged())
+			DeactivateCrimsonAwakening();
+		}
+	}
+
+	// Zero's 0.5s Telegraph Sight Focus Highlight
+	bool bShouldTelegraphSight = false;
+	bool bAnyEngaged = false;
+	const FVector Origin = GetActorLocation();
+	for (TActorIterator<ACrimsonEnemyActor> It(GetWorld()); It; ++It)
+	{
+		ACrimsonEnemyActor* Enemy = *It;
+		if (Enemy->IsDefeated())
+		{
+			continue;
+		}
+		if (Enemy->IsEngaged())
+		{
+			bAnyEngaged = true;
+		}
+		if (CurrentHero == ECrimsonHeroId::Zero && Enemy->IsTelegraphing())
+		{
+			if (FVector::Dist2D(Origin, Enemy->GetActorLocation()) <= 700.0f)
 			{
-				bAnyEngaged = true;
-				break;
+				bShouldTelegraphSight = true;
 			}
 		}
-		if (!bAnyEngaged)
-		{
-			AddResources(4.0f * DeltaTime, 6.0f * DeltaTime);
-		}
+	}
+
+	if (bShouldTelegraphSight != bTelegraphSightActive)
+	{
+		bTelegraphSightActive = bShouldTelegraphSight;
+		UGameplayStatics::SetGlobalTimeDilation(GetWorld(), bTelegraphSightActive ? 0.72f : 1.0f);
+	}
+
+	TimeSinceLastCombat += DeltaTime;
+	if (TimeSinceLastCombat >= 4.0f && !bAnyEngaged && !bCrimsonAwakeningActive)
+	{
+		AddResources(4.0f * DeltaTime, 6.0f * DeltaTime);
 	}
 
 	if (WeaponSwingTimer > 0.0f)
@@ -159,6 +290,7 @@ void ACrimsonZeroCharacter::SetupPlayerInputComponent(UInputComponent* PlayerInp
 	PlayerInputComponent->BindAction(TEXT("Attack"), IE_Pressed, this, &ACrimsonZeroCharacter::HandleAttack);
 	PlayerInputComponent->BindAction(TEXT("HeavyAttack"), IE_Pressed, this, &ACrimsonZeroCharacter::HandleHeavyAttack);
 	PlayerInputComponent->BindAction(TEXT("Dash"), IE_Pressed, this, &ACrimsonZeroCharacter::HandleDash);
+	PlayerInputComponent->BindAction(TEXT("Awaken"), IE_Pressed, this, &ACrimsonZeroCharacter::HandleAwaken);
 	PlayerInputComponent->BindAction(TEXT("SwitchWorld"), IE_Pressed, this, &ACrimsonZeroCharacter::HandleSwitchWorld);
 	PlayerInputComponent->BindAction(TEXT("ReturnTitle"), IE_Pressed, this, &ACrimsonZeroCharacter::HandleReturnTitle);
 }
@@ -167,6 +299,8 @@ void ACrimsonZeroCharacter::ApplyHeroProfile(ECrimsonHeroId Hero)
 {
 	CurrentHero = Hero;
 	CurrentAnimState = ELocomotionAnimState::Idle;
+	bCrimsonAwakeningActive = false;
+	UpdateMovementSpeed();
 
 	const TCHAR* SkeletalPath = nullptr;
 	const TCHAR* WalkPath = nullptr;
@@ -228,23 +362,42 @@ void ACrimsonZeroCharacter::ApplyHeroProfile(ECrimsonHeroId Hero)
 
 void ACrimsonZeroCharacter::TakeCombatDamage(float Amount)
 {
-	if (DashRemaining > 0.0f || Amount <= 0.0f)
+	if (bIsDefeated || DashRemaining > 0.0f || Amount <= 0.0f)
 	{
 		return;
 	}
 
 	TimeSinceLastCombat = 0.0f;
-	CurrentHealth = FMath::Max(1.0f, CurrentHealth - Amount);
+	CurrentHealth = FMath::Max(0.0f, CurrentHealth - Amount);
+
+	if (CurrentHealth <= 0.0f)
+	{
+		bIsDefeated = true;
+		RespawnTimerRemaining = 1.8f;
+		bTelegraphSightActive = false;
+		UGameplayStatics::SetGlobalTimeDilation(GetWorld(), 1.0f);
+	}
 }
 
 void ACrimsonZeroCharacter::AddResources(float HP, float Resonance)
 {
 	CurrentHealth = FMath::Clamp(CurrentHealth + HP, 0.0f, MaxHealth);
 	CurrentResonance = FMath::Clamp(CurrentResonance + Resonance, 0.0f, MaxResonance);
+
+	// Auto-activate Crimson Awakening for Aria if Resonance hits 100 in combat
+	if (CurrentHero == ECrimsonHeroId::Aria && !bCrimsonAwakeningActive && CurrentResonance >= 100.0f && TimeSinceLastCombat < 4.0f)
+	{
+		ActivateCrimsonAwakening();
+	}
 }
 
 void ACrimsonZeroCharacter::PerformLightStrike()
 {
+	if (bIsDefeated)
+	{
+		return;
+	}
+
 	TimeSinceLastCombat = 0.0f;
 	WeaponSwingDuration = 0.28f;
 	WeaponSwingTimer = WeaponSwingDuration;
@@ -257,29 +410,39 @@ void ACrimsonZeroCharacter::PerformLightStrike()
 		RhythmCombatComponent->TriggerManaCancellationPulse(0.65f, 0.35f);
 	}
 
-	float Damage = 22.0f;
+	++TotalStrikes;
+	float BaseDamage = 22.0f;
 	FString Popup = TEXT("GOOD! +60");
 	switch (TimingResult.Grade)
 	{
 	case EMusicBeatGrade::Perfect:
-		Damage = 35.0f;
+		++PerfectStrikes;
+		BaseDamage = 35.0f;
 		Popup = TEXT("PERFECT! +120");
+		TriggerCameraPunch(0.16f);
+		FlareWeaponGlow(FLinearColor(1.0f, 0.78f, 0.22f), 1600.0f, 0.22f);
 		break;
 	case EMusicBeatGrade::Good:
-		Damage = 22.0f;
+		BaseDamage = 22.0f;
 		Popup = TEXT("GOOD! +60");
+		FlareWeaponGlow(FLinearColor(0.95f, 0.65f, 0.25f), 900.0f, 0.16f);
 		break;
 	default:
-		Damage = 12.0f;
+		BaseDamage = 12.0f;
 		Popup = TEXT("OFF-BEAT");
 		break;
 	}
+
+	const float Damage = bCrimsonAwakeningActive ? (BaseDamage * 1.5f) : BaseDamage;
 
 	if (ACrimsonZeroPlayerController* PC = Cast<ACrimsonZeroPlayerController>(GetController()))
 	{
 		PC->ShowHitGradePopup(Popup);
 	}
 
+	LaunchCharacter(GetActorForwardVector() * 280.0f, false, false);
+
+	bool bHitAny = false;
 	const FVector Forward = GetActorForwardVector();
 	const FVector Origin = GetActorLocation();
 	for (TActorIterator<ACrimsonEnemyActor> It(GetWorld()); It; ++It)
@@ -298,8 +461,15 @@ void ACrimsonZeroCharacter::PerformLightStrike()
 			{
 				Enemy->ApplyHit(Damage, ToEnemy, TimingResult.Grade == EMusicBeatGrade::Perfect);
 				AddResources(0.0f, 8.0f);
+				HitStopEnemies.Add(Enemy);
+				bHitAny = true;
 			}
 		}
+	}
+
+	if (bHitAny)
+	{
+		TriggerHitStop(0.045f);
 	}
 
 	if (USoundBase* SlashSound = LoadObject<USoundBase>(nullptr, TEXT("/Game/Audio/SFX/Combat/SFX_Combat_Slash_01")))
@@ -310,6 +480,71 @@ void ACrimsonZeroCharacter::PerformLightStrike()
 
 void ACrimsonZeroCharacter::PerformHeavyCleave()
 {
+	if (bIsDefeated)
+	{
+		return;
+	}
+
+	// Check for Zero's Mana-Cancellation Counter against any telegraphing enemy within 460 cm
+	const FVector Origin = GetActorLocation();
+	bool bCounterWindow = false;
+	for (TActorIterator<ACrimsonEnemyActor> It(GetWorld()); It; ++It)
+	{
+		ACrimsonEnemyActor* Enemy = *It;
+		if (!Enemy->IsDefeated() && Enemy->IsTelegraphing() && FVector::Dist2D(Origin, Enemy->GetActorLocation()) <= 460.0f)
+		{
+			bCounterWindow = true;
+			break;
+		}
+	}
+
+	if (bCounterWindow)
+	{
+		TimeSinceLastCombat = 0.0f;
+		HeavyAttackCooldown = 0.8f;
+		WeaponSwingDuration = 0.36f;
+		WeaponSwingTimer = WeaponSwingDuration;
+		bHeavySwing = true;
+
+		if (RhythmCombatComponent)
+		{
+			RhythmCombatComponent->TriggerManaCancellationPulse(1.0f, 0.8f);
+			RhythmCombatComponent->AddStylePoints(250.0f);
+		}
+
+		if (ACrimsonZeroPlayerController* PC = Cast<ACrimsonZeroPlayerController>(GetController()))
+		{
+			PC->ShowHitGradePopup(TEXT("PERFECT COUNTER! +250"));
+		}
+
+		LaunchCharacter(GetActorForwardVector() * 380.0f, false, false);
+		TriggerCameraPunch(0.22f);
+		FlareWeaponGlow(FLinearColor(0.20f, 0.88f, 1.0f), 2400.0f, 0.38f);
+
+		for (TActorIterator<ACrimsonEnemyActor> It(GetWorld()); It; ++It)
+		{
+			ACrimsonEnemyActor* Enemy = *It;
+			if (Enemy->IsDefeated())
+			{
+				continue;
+			}
+			const FVector ToEnemy = Enemy->GetActorLocation() - Origin;
+			if (ToEnemy.Size2D() <= 460.0f)
+			{
+				Enemy->ApplyHit(95.0f, ToEnemy, true, 1.4f);
+				HitStopEnemies.Add(Enemy);
+			}
+		}
+
+		TriggerHitStop(0.055f);
+
+		if (USoundBase* CleaveSound = LoadObject<USoundBase>(nullptr, TEXT("/Game/Audio/SFX/Combat/SFX_Combat_Cleave_01")))
+		{
+			UGameplayStatics::PlaySoundAtLocation(this, CleaveSound, GetActorLocation());
+		}
+		return;
+	}
+
 	if (HeavyAttackCooldown > 0.0f || CurrentResonance < 25.0f)
 	{
 		return;
@@ -333,7 +568,12 @@ void ACrimsonZeroCharacter::PerformHeavyCleave()
 		PC->ShowHitGradePopup(TEXT("CRIMSON CLEAVE!"));
 	}
 
-	const FVector Origin = GetActorLocation();
+	LaunchCharacter(GetActorForwardVector() * 380.0f, false, false);
+	TriggerCameraPunch(0.20f);
+	FlareWeaponGlow(FLinearColor(0.95f, 0.16f, 0.24f), 2000.0f, 0.32f);
+
+	const float Damage = bCrimsonAwakeningActive ? 90.0f : 60.0f;
+	bool bHitAny = false;
 	for (TActorIterator<ACrimsonEnemyActor> It(GetWorld()); It; ++It)
 	{
 		ACrimsonEnemyActor* Enemy = *It;
@@ -344,8 +584,15 @@ void ACrimsonZeroCharacter::PerformHeavyCleave()
 		const FVector ToEnemy = Enemy->GetActorLocation() - Origin;
 		if (ToEnemy.Size2D() <= 380.0f)
 		{
-			Enemy->ApplyHit(60.0f, ToEnemy, true);
+			Enemy->ApplyHit(Damage, ToEnemy, true);
+			HitStopEnemies.Add(Enemy);
+			bHitAny = true;
 		}
+	}
+
+	if (bHitAny)
+	{
+		TriggerHitStop(0.045f);
 	}
 
 	if (USoundBase* CleaveSound = LoadObject<USoundBase>(nullptr, TEXT("/Game/Audio/SFX/Combat/SFX_Combat_Cleave_01")))
@@ -356,7 +603,7 @@ void ACrimsonZeroCharacter::PerformHeavyCleave()
 
 void ACrimsonZeroCharacter::PerformRhythmDash()
 {
-	if (DashCooldown > 0.0f)
+	if (bIsDefeated || DashCooldown > 0.0f)
 	{
 		return;
 	}
@@ -401,6 +648,83 @@ void ACrimsonZeroCharacter::PerformRhythmDash()
 	}
 }
 
+void ACrimsonZeroCharacter::ActivateCrimsonAwakening()
+{
+	if (bIsDefeated || CurrentHero != ECrimsonHeroId::Aria || bCrimsonAwakeningActive || CurrentResonance < 60.0f)
+	{
+		return;
+	}
+
+	bCrimsonAwakeningActive = true;
+	UpdateMovementSpeed();
+
+	const FAttachmentTransformRules KeepWorldScaleRules(
+		EAttachmentRule::SnapToTarget,
+		EAttachmentRule::SnapToTarget,
+		EAttachmentRule::KeepWorld,
+		true);
+
+	if (UStaticMesh* AwakenedSword = Cast<UStaticMesh>(StaticLoadObject(UStaticMesh::StaticClass(), nullptr, TEXT("/Game/Weapons/SM_Crimson_Sword_Awakened"))))
+	{
+		WeaponAttachmentMesh->SetStaticMesh(AwakenedSword);
+		WeaponAttachmentMesh->SetAbsolute(false, false, true);
+		WeaponAttachmentMesh->AttachToComponent(GetMesh(), KeepWorldScaleRules, FName("hand_r"));
+		WeaponAttachmentMesh->SetWorldScale3D(FVector(1.0f));
+	}
+
+	WeaponGlowLight->SetLightColor(FLinearColor(1.0f, 0.14f, 0.08f));
+	WeaponGlowLight->SetIntensity(1200.0f);
+	TriggerCameraPunch(0.24f);
+
+	if (ACrimsonZeroPlayerController* PC = Cast<ACrimsonZeroPlayerController>(GetController()))
+	{
+		PC->ShowHitGradePopup(TEXT("CRIMSON AWAKENING!"));
+	}
+
+	if (USoundBase* CleaveSound = LoadObject<USoundBase>(nullptr, TEXT("/Game/Audio/SFX/Combat/SFX_Combat_Cleave_01")))
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, CleaveSound, GetActorLocation());
+	}
+}
+
+void ACrimsonZeroCharacter::DeactivateCrimsonAwakening()
+{
+	if (!bCrimsonAwakeningActive)
+	{
+		return;
+	}
+
+	bCrimsonAwakeningActive = false;
+	UpdateMovementSpeed();
+	WeaponGlowLight->SetIntensity(0.0f);
+
+	if (CurrentHero == ECrimsonHeroId::Aria)
+	{
+		const FAttachmentTransformRules KeepWorldScaleRules(
+			EAttachmentRule::SnapToTarget,
+			EAttachmentRule::SnapToTarget,
+			EAttachmentRule::KeepWorld,
+			true);
+
+		if (UStaticMesh* StandardSword = Cast<UStaticMesh>(StaticLoadObject(UStaticMesh::StaticClass(), nullptr, TEXT("/Game/Weapons/SM_Crimson_Sword_Standard"))))
+		{
+			WeaponAttachmentMesh->SetStaticMesh(StandardSword);
+			WeaponAttachmentMesh->SetAbsolute(false, false, true);
+			WeaponAttachmentMesh->AttachToComponent(GetMesh(), KeepWorldScaleRules, FName("hand_r"));
+			WeaponAttachmentMesh->SetWorldScale3D(FVector(1.0f));
+		}
+	}
+}
+
+int32 ACrimsonZeroCharacter::GetPerfectHitPercentage() const
+{
+	if (TotalStrikes <= 0)
+	{
+		return 100;
+	}
+	return FMath::RoundToInt((static_cast<float>(PerfectStrikes) / static_cast<float>(TotalStrikes)) * 100.0f);
+}
+
 void ACrimsonZeroCharacter::SetNearbyDoor(ACrimsonDoorPortalActor* Door)
 {
 	NearbyDoor = Door;
@@ -411,9 +735,40 @@ void ACrimsonZeroCharacter::SetNearbyShrine(ACrimsonCollectibleActor* Shrine)
 	NearbyShrine = Shrine;
 }
 
+void ACrimsonZeroCharacter::TriggerHitStop(float DurationSeconds)
+{
+	HitStopRemaining = DurationSeconds;
+	CustomTimeDilation = 0.08f;
+	for (const TWeakObjectPtr<ACrimsonEnemyActor>& WeakEnemy : HitStopEnemies)
+	{
+		if (ACrimsonEnemyActor* Enemy = WeakEnemy.Get())
+		{
+			Enemy->CustomTimeDilation = 0.08f;
+		}
+	}
+}
+
+void ACrimsonZeroCharacter::TriggerCameraPunch(float DurationSeconds)
+{
+	CameraPunchRemaining = DurationSeconds;
+}
+
+void ACrimsonZeroCharacter::FlareWeaponGlow(const FLinearColor& Color, float Lumens, float DurationSeconds)
+{
+	WeaponGlowLight->SetLightColor(Color);
+	WeaponGlowLight->SetIntensity(Lumens);
+	WeaponGlowFlareRemaining = DurationSeconds;
+}
+
+void ACrimsonZeroCharacter::UpdateMovementSpeed()
+{
+	const float BaseSpeed = bIsSprinting ? SprintMaxSpeed : WalkMaxSpeed;
+	GetCharacterMovement()->MaxWalkSpeed = bCrimsonAwakeningActive ? (BaseSpeed * 1.22f) : BaseSpeed;
+}
+
 void ACrimsonZeroCharacter::MoveForward(float Value)
 {
-	if (Controller && !FMath::IsNearlyZero(Value))
+	if (!bIsDefeated && Controller && !FMath::IsNearlyZero(Value))
 	{
 		const FRotator YawRot(0.0f, Controller->GetControlRotation().Yaw, 0.0f);
 		const FVector ForwardDir = FRotationMatrix(YawRot).GetUnitAxis(EAxis::X);
@@ -423,7 +778,7 @@ void ACrimsonZeroCharacter::MoveForward(float Value)
 
 void ACrimsonZeroCharacter::MoveRight(float Value)
 {
-	if (Controller && !FMath::IsNearlyZero(Value))
+	if (!bIsDefeated && Controller && !FMath::IsNearlyZero(Value))
 	{
 		const FRotator YawRot(0.0f, Controller->GetControlRotation().Yaw, 0.0f);
 		const FVector RightDir = FRotationMatrix(YawRot).GetUnitAxis(EAxis::Y);
@@ -443,16 +798,23 @@ void ACrimsonZeroCharacter::LookUp(float Value)
 
 void ACrimsonZeroCharacter::StartSprint()
 {
-	GetCharacterMovement()->MaxWalkSpeed = SprintMaxSpeed;
+	bIsSprinting = true;
+	UpdateMovementSpeed();
 }
 
 void ACrimsonZeroCharacter::StopSprint()
 {
-	GetCharacterMovement()->MaxWalkSpeed = WalkMaxSpeed;
+	bIsSprinting = false;
+	UpdateMovementSpeed();
 }
 
 void ACrimsonZeroCharacter::HandleInteract()
 {
+	if (bIsDefeated)
+	{
+		return;
+	}
+
 	if (ACrimsonCollectibleActor* Shrine = NearbyShrine.Get())
 	{
 		Shrine->ActivateShrine(this);
@@ -480,8 +842,14 @@ void ACrimsonZeroCharacter::HandleDash()
 	PerformRhythmDash();
 }
 
+void ACrimsonZeroCharacter::HandleAwaken()
+{
+	ActivateCrimsonAwakening();
+}
+
 void ACrimsonZeroCharacter::HandleSwitchWorld()
 {
+	UGameplayStatics::SetGlobalTimeDilation(GetWorld(), 1.0f);
 	const FString CurrentMap = UGameplayStatics::GetCurrentLevelName(this, true);
 	if (CurrentMap.Contains(TEXT("Aria"), ESearchCase::IgnoreCase))
 	{
@@ -495,6 +863,7 @@ void ACrimsonZeroCharacter::HandleSwitchWorld()
 
 void ACrimsonZeroCharacter::HandleReturnTitle()
 {
+	UGameplayStatics::SetGlobalTimeDilation(GetWorld(), 1.0f);
 	UGameplayStatics::OpenLevel(this, FName(TEXT("/Game/Maps/L_TitleScreen")));
 }
 

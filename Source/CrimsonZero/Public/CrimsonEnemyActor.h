@@ -37,7 +37,10 @@ public:
 	virtual void Tick(float DeltaTime) override;
 
 	UFUNCTION(BlueprintCallable, Category = "CrimsonZero|Enemy")
-	void ApplyHit(float Damage, const FVector& KnockbackDir, bool bStagger);
+	void ApplyHit(float Damage, const FVector& KnockbackDir, bool bStagger, float StaggerDuration = 0.7f);
+
+	UFUNCTION(BlueprintCallable, Category = "CrimsonZero|Enemy")
+	void ForceTelegraph();
 
 	UFUNCTION(BlueprintCallable, Category = "CrimsonZero|Enemy")
 	void ResetEnemy();
@@ -100,6 +103,7 @@ protected:
 	FVector BaseBodyRelativeLocation = FVector::ZeroVector;
 	FVector KnockbackVelocity = FVector::ZeroVector;
 	float StateTimer = 0.0f;
+	float StaggerDurationCurrent = 0.7f;
 	float HoverTime = 0.0f;
 	float AttackCooldown = 0.0f;
 

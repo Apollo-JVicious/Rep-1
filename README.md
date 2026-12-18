@@ -16,26 +16,32 @@ Unified Unreal Engine 5.8 (`UE_5.8`) repository for **Crimson Zero**, combining 
    - **53 `1024x1024` PBR Textures (`Content/Textures/World/`):** Seamless tileable diffuse (`*_D`), DirectX tangent-space normal (`*_N`), packed `ORM` (`R=AO, G=Roughness, B=Metallic`), emissive stained glass (`*_E`), and alpha-cutout botanical foliage cards (`*_A`).
    - **7 Master Materials + 36 Material Instances (`Content/Materials/World/`):** `M_CZ_PBR_Textured`, `M_CZ_DitherInterior_Textured`, `M_CZ_Foliage_Botanical`, `M_CZ_Terrain_Master`, `M_CZ_Water_Animated`, `M_CZ_StainedGlass_Emissive`, and `M_CZ_EmissiveGlow`.
    - **HISM Botanical Foliage & Sculpted Kits:** `HierarchicalInstancedStaticMeshComponent` scatter for branching trees, grass tufts, ferns, boulders, and fallen logs; sculpted Rift Sentinels, Corrupted Forest Stalkers, and faceted Resonance Shards.
-4. **v0.2 Combat, Encounters & Dynamic Music:**
+4. **v0.4 Combat Feel & Signature Abilities:**
+   - **Hit-Stop, Attack Lunge & Camera Punch:** Forward lunge (`280 cm/s` Light / `380 cm/s` Heavy & Counter), `0.045s` hit-stop micro-freeze on struck targets, dynamic camera punch (`FOV 90→96`, `TargetArmLength 240→222`), and `WeaponGlowLight` swing/counter flares.
+   - **Zero — `0.5s` Telegraph Sight & Mana-Cancellation Counter (`RMB` / `Q`):** When an enemy within `700 cm` telegraphs, Zero's Telegraph Sight triggers a `0.72x` focus dilation + cyan HUD banner; pressing `RMB` / `Q` within `460 cm` executes an instant **Mana-Cancellation Counter** (`0` Resonance cost, `0.8s` cooldown, `95` damage, `1.4s` stagger, `+250` Style, `PERFECT COUNTER!`).
+   - **Aria — Crimson Awakening (`R`):** At `≥ 60` Resonance (or auto-trigger at `100` in combat), Aria swaps to `SM_Crimson_Sword_Awakened` with `1.5x` damage, `1.22x` movement speed, and a continuous crimson `WeaponGlowLight` (`9/s` Resonance drain).
+   - **Defeat / Sanctuary Respawn & Trial Victory Banner:** Falling to `0 HP` triggers a `1.8s` Sanctuary Respawn (`FALLEN — RETURNING TO SANCTUARY...`) that restores HP/Resonance and resets the wave; defeating all enemies in a zone displays the **Trial Victory Banner** (`TRIAL COMPLETE — STYLE RANK <X> · PERFECT HITS: <Y>%`).
+5. **v0.2 Combat, Encounters & Dynamic Music:**
    - **Light Rhythm Strike (`LMB` / `F`):** `260 cm` forward cone strike graded on the beat (`PERFECT! +120` / `GOOD! +60`), with weapon swing arc and knockback.
    - **Heavy Crimson Cleave (`RMB` / `Q`):** Costs `25` Resonance (`2.0s` cooldown); unleashes a `380 cm` radial shockwave (`60` damage), staggers telegraphing enemies, and triggers `TriggerManaCancellationPulse()`.
    - **Rhythm Dash (`Left Ctrl` / `C`):** `0.22s` invulnerable lunge (`0.65s` cooldown); dashing near a telegraphing enemy awards `PERFECT DODGE! (+150 Style)`.
    - **Telegraph Sight & Mini-Bosses:** Enemies and Mini-Bosses (`Rift Warden`, `Crimson Grove Guardian`) project an expanding `0.65s` rune ring (`SM_Telegraph_Ring`) before striking.
    - **Resonance Shards & Trial Shrines:** Collect Resonance Shards (`+15 HP`, `+25 Resonance`, `+100 Style`) or press `E` at a Trial Shrine to restore full HP/Resonance and reset the wave.
    - **Automatic Music Escalation:** Transitions automatically between `MUS_Exploration_96BPM_Am_Base` / `MUS_Forest_104BPM_Em_Base` (out of combat), `MUS_Combat_128BPM_Dm_Base` (engaged enemies), and `MUS_Boss_140BPM_Fsm_Base` (engaged Mini-Boss).
-5. **Controls:**
+6. **Controls:**
    - **Move:** `W A S D` / Arrow Keys
    - **Camera:** Mouse
    - **Sprint:** `Left Shift`
    - **Jump:** `Space`
    - **Light Rhythm Strike:** `Left Mouse Button` or `F`
-   - **Heavy Crimson Cleave:** `Right Mouse Button` or `Q`
+   - **Heavy Crimson Cleave / Mana-Cancellation Counter:** `Right Mouse Button` or `Q`
    - **Rhythm Dash:** `Left Ctrl` or `C`
+   - **Crimson Awakening (Aria):** `R`
    - **Open Door / Activate Trial Shrine:** `E`
    - **Switch World (Academy ↔ Forest):** `Tab`
    - **Return to Title Screen:** `F9` or `BackSpace`
    - **Quick-Start (on Title Screen):** `1` (Zero / Academy) or `2` (Aria / Forest)
-6. **Custom Music Tracks (`Content/Audio/CustomDropIn/`):**
+7. **Custom Music Tracks (`Content/Audio/CustomDropIn/`):**
    - Drop `.wav` or `.mp3` files into [`Content/Audio/CustomDropIn/`](Content/Audio/CustomDropIn/README.md), convert to 48 kHz / 16-bit stereo PCM `.wav` using the `MUS_<State>_<BPM>BPM_<Key>_<StemRole>.wav` naming convention, validate with `py Tools/flow_music_sync.py --validate-only`, and import via `Tools/import_local_music.py` (keep uncompressed 24-bit/96 kHz masters in `AudioMasters_Local/`, which is gitignored).
 
 ## Target Workstation & Engine

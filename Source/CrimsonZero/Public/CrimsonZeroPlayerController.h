@@ -12,7 +12,8 @@ class UAudioComponent;
  * ACrimsonZeroPlayerController
  *
  * Manages TitleScreen vs. Playable World camera, input mode, Slate viewport
- * widgets, dynamic music escalation, combat/shard HUD stats, and CZ_* Exec commands.
+ * widgets, dynamic music escalation, combat/shard/victory HUD stats,
+ * and CZ_* Exec commands.
  */
 UCLASS()
 class CRIMSONZERO_API ACrimsonZeroPlayerController : public APlayerController
@@ -36,6 +37,9 @@ public:
 
 	UFUNCTION(BlueprintCallable, Category = "CrimsonZero|Progression")
 	void NotifyEnemyDefeated(const FString& EnemyName, bool bIsBoss);
+
+	UFUNCTION(BlueprintCallable, Category = "CrimsonZero|Progression")
+	void NotifyWaveReset();
 
 	UFUNCTION(BlueprintCallable, Category = "CrimsonZero|UI")
 	void ShowHitGradePopup(const FString& PopupText);
@@ -67,6 +71,18 @@ public:
 	UFUNCTION(Exec)
 	void CZ_TestBoss();
 
+	UFUNCTION(Exec)
+	void CZ_TestAwakening();
+
+	UFUNCTION(Exec)
+	void CZ_TestCounter();
+
+	UFUNCTION(Exec)
+	void CZ_TestVictory();
+
+	UFUNCTION(Exec)
+	void CZ_TestRespawn();
+
 protected:
 	UPROPERTY(Transient)
 	TObjectPtr<UAudioComponent> ActiveMusicComponent;
@@ -85,6 +101,7 @@ protected:
 
 	int32 CollectedShards = 0;
 	int32 DefeatedEnemies = 0;
+	int32 TotalZoneEnemies = 0;
 	FText HitPopupText;
 	float HitPopupRemaining = 0.0f;
 	float BeatPulseAccum = 0.0f;
@@ -115,6 +132,11 @@ protected:
 	FText GetPlayerHealthText() const;
 	TOptional<float> GetPlayerResonancePercent() const;
 	FText GetPlayerResonanceText() const;
+	EVisibility GetAwakeningBadgeVisibility() const;
+	EVisibility GetTelegraphBannerVisibility() const;
+	EVisibility GetDefeatOverlayVisibility() const;
+	FText GetVictoryTitleText() const;
+	EVisibility GetVictoryBannerVisibility() const;
 	FText GetHitPopupText() const { return HitPopupText; }
 	EVisibility GetHitPopupVisibility() const;
 	FText GetDoorPromptText() const { return ActiveDoorPrompt; }
