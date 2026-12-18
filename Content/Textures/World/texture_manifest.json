@@ -151,12 +151,12 @@
     "passed": true,
     "errors": [],
     "normal_blue_means": {
-      "T_Limestone_Ashlar_N.png": 240.34,
+      "T_Limestone_Ashlar_N.png": 245.16,
       "T_Slate_Plaza_N.png": 243.21,
       "T_Oak_Planks_N.png": 228.22,
       "T_Cabin_Logs_N.png": 247.62,
       "T_Crimson_Tapestry_N.png": 221.76,
-      "T_Forest_Grass_N.png": 251.93,
+      "T_Forest_Grass_N.png": 251.54,
       "T_Forest_DirtPath_N.png": 252.3,
       "T_Cliff_Rock_N.png": 244.05,
       "T_Bark_Pine_N.png": 241.9,
@@ -174,7 +174,7 @@
   "summary": {
     "texture_sets": 18,
     "total_png_files": 53,
-    "total_mb": 23.65,
-    "elapsed_sec": 30.63
+    "total_mb": 23.97,
+    "elapsed_sec": 31.24
   }
 }

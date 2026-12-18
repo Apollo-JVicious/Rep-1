@@ -1039,40 +1039,42 @@ def build_aria_forest_map(assets: dict[str, unreal.Object], mats: dict[str, unre
     _spawn_box((2800, 0, -110), (1400, 56000, 20), mats["M_CZ_Water_Animated"], label="Forest_StreamWater")
     _spawn_sm(assets.get("SM_Wood_Bridge"), (2800, 2200, -40), rot=(0, 0, 0), label="Forest_StreamBridge")
 
-    # Stacked-Log Woodland Cabin at (0, 0, 0)
-    _spawn_box((0, 0, -10), (750, 650, 20), mats["MI_OakFloor"], label="Cabin_Floor")
-    _spawn_sm(assets.get("SM_Cabin_LogWall_Full"), (0, -325, 0), rot=(0, 0, 0), mat_override=mats["MI_InteriorWall_Timber"], label="Cabin_WallSouth")
-    _spawn_sm(assets.get("SM_Cabin_LogWall_Window"), (-375, 0, 0), rot=(0, 90, 0), mat_override=mats["MI_InteriorWall_Timber"], label="Cabin_WallWest")
-    _spawn_sm(assets.get("SM_Cabin_LogWall_Window"), (375, 0, 0), rot=(0, 90, 0), mat_override=mats["MI_InteriorWall_Timber"], label="Cabin_WallEast")
-    _spawn_sm(assets.get("SM_Cabin_LogWall_Door"), (0, 325, 0), rot=(0, 0, 0), mat_override=mats["MI_InteriorWall_Timber"], label="Cabin_WallNorth")
-    _spawn_sm(assets.get("SM_Cabin_Chimney"), (-430, -180, 0), label="Cabin_Chimney")
-    _spawn_box((0, -185, 430), (780, 420, 22), mats["MI_InteriorRoof_Timber"], rot=(0, 0, -20.0), label="Cabin_Roof_W")
-    _spawn_box((0, 185, 430), (780, 420, 22), mats["MI_InteriorRoof_Timber"], rot=(0, 0, 20.0), label="Cabin_Roof_E")
+    # Stacked-Log Woodland Cabin raised (+16 cm) so ZERO forest grass pokes through floor
+    cz = 16.0
+    _spawn_box((0, 0, cz - 10.0), (760, 660, 20), mats["MI_OakFloor"], label="Cabin_Floor")
+    _spawn_sm(assets.get("SM_Cabin_LogWall_Full"), (0, -325, cz), rot=(0, 0, 0), mat_override=mats["MI_InteriorWall_Timber"], label="Cabin_WallSouth")
+    _spawn_sm(assets.get("SM_Cabin_LogWall_Window"), (-375, 0, cz), rot=(0, 90, 0), mat_override=mats["MI_InteriorWall_Timber"], label="Cabin_WallWest")
+    _spawn_sm(assets.get("SM_Cabin_LogWall_Window"), (375, 0, cz), rot=(0, 90, 0), mat_override=mats["MI_InteriorWall_Timber"], label="Cabin_WallEast")
+    _spawn_sm(assets.get("SM_Cabin_LogWall_Door"), (0, 325, cz), rot=(0, 0, 0), mat_override=mats["MI_InteriorWall_Timber"], label="Cabin_WallNorth")
+    _spawn_sm(assets.get("SM_Cabin_Chimney"), (-430, -180, cz), label="Cabin_Chimney")
+    _spawn_box((0, -185, 430 + cz), (780, 420, 22), mats["MI_InteriorRoof_Timber"], rot=(0, 0, -20.0), label="Cabin_Roof_W")
+    _spawn_box((0, 185, 430 + cz), (780, 420, 22), mats["MI_InteriorRoof_Timber"], rot=(0, 0, 20.0), label="Cabin_Roof_E")
 
-    _spawn_box((0, 0, 1), (300, 220, 2), mats["MI_CrimsonFabric"], label="Cabin_WovenRug")
-    _spawn_sm(assets.get("SM_Cabin_Cot"), (-210, -180, 0), rot=(0, 90, 0))
-    _spawn_sm(assets.get("SM_Cabin_Table"), (150, 90, 0), rot=(0, 20, 0))
-    _spawn_point_light((150, 90, 120), (1.0, 0.72, 0.40), intensity=550.0, radius=750.0, label="CabinLanternLight")
-    _spawn_point_light((0, 0, 300), (1.0, 0.82, 0.60), intensity=850.0, radius=900.0, label="CabinMainWarmLight")
-    _spawn_sm(assets.get("SM_Cabin_Crate"), (250, -210, 0))
-    _spawn_sm(assets.get("SM_Cabin_Barrel"), (260, -110, 0))
-    _spawn_sm(assets.get("SM_Cabin_WeaponRack"), (0, -270, 0), rot=(0, 0, 0))
-    _spawn_sm(assets.get("SM_Crimson_Sword_Standard"), (-35, -255, 65), rot=(0, 0, 0))
-    _spawn_sm(assets.get("SM_Crimson_Sword_Awakened"), (35, -255, 65), rot=(0, 0, 0))
-    _spawn_sm(assets.get("SM_Crimson_Amulet"), (135, 80, 82))
+    _spawn_box((0, 0, cz + 1.5), (300, 220, 2), mats["MI_CrimsonFabric"], label="Cabin_WovenRug")
+    _spawn_sm(assets.get("SM_Cabin_Cot"), (-210, -180, cz), rot=(0, 90, 0))
+    _spawn_sm(assets.get("SM_Cabin_Table"), (150, 90, cz), rot=(0, 20, 0))
+    _spawn_point_light((150, 90, 120 + cz), (1.0, 0.72, 0.40), intensity=550.0, radius=750.0, label="CabinLanternLight")
+    _spawn_point_light((0, 0, 300 + cz), (1.0, 0.82, 0.60), intensity=850.0, radius=900.0, label="CabinMainWarmLight")
+    _spawn_sm(assets.get("SM_Cabin_Crate"), (250, -210, cz))
+    _spawn_sm(assets.get("SM_Cabin_Barrel"), (260, -110, cz))
+    _spawn_sm(assets.get("SM_Cabin_WeaponRack"), (0, -270, cz), rot=(0, 0, 0))
+    _spawn_sm(assets.get("SM_Crimson_Sword_Standard"), (-35, -255, 65 + cz), rot=(0, 0, 0))
+    _spawn_sm(assets.get("SM_Crimson_Sword_Awakened"), (35, -255, 65 + cz), rot=(0, 0, 0))
+    _spawn_sm(assets.get("SM_Crimson_Amulet"), (135, 80, 82 + cz))
 
     unreal.EditorLevelLibrary.spawn_actor_from_class(
-        unreal.PlayerStart, unreal.Vector(0, -30, 95), _rot(pitch=0.0, yaw=90.0, roll=0.0)
+        unreal.PlayerStart, unreal.Vector(0, -30, 112), _rot(pitch=0.0, yaw=90.0, roll=0.0)
     )
     _spawn_door_portal(
-        (0, 325, 0), (0, 0, 0),
+        (0, 325, cz), (0, 0, 0),
         assets.get("SM_Door_Frame"), assets.get("SM_Cabin_Door_Timber"),
         "Open Door to Crimson Forest",
         "Crimson Forest — Ember Clearing",
         "/Game/Audio/Music/Tension/MUS_Forest_104BPM_Em_Base",
     )
 
-    _spawn_box((0, 500, -10), (420, 350, 20), mats["MI_CabinTimber"], label="Cabin_Porch")
+    _spawn_box((0, 500, cz - 10.0), (420, 350, 20), mats["MI_CabinTimber"], label="Cabin_Porch")
+    _spawn_box((0, 710, 4.0), (240, 90, 8), mats["MI_CabinTimber"], label="Cabin_PorchStep")
     _spawn_sm(assets.get("SM_Cabin_Campfire"), (220, 880, 0), label="Cabin_Campfire")
     _spawn_point_light((220, 880, 90), (1.0, 0.42, 0.10), intensity=1400.0, radius=1300.0, label="CampfireLight")
 

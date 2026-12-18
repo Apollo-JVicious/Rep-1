@@ -291,25 +291,28 @@ def gen_limestone_ashlar(rng: np.random.Generator):
     joint = np.minimum(joint_x, joint_y)
     mortar = np.clip((0.045 - joint) / 0.025, 0.0, 1.0)
 
-    # Per-block variation
+    # Per-block variation & fine mineral grain / delicate veining (zero circular pits)
     block_hash = ((row_idx * 37 + col_idx * 17) % 23) / 22.0
     stone_fbm = periodic_fbm(rng, 8, 8, 6)
-    pitting = periodic_worley(rng, 32, 32)[0]
-    pit_mask = np.clip((0.18 - pitting) / 0.18, 0.0, 1.0) * 0.35
+    mineral_grain = periodic_fbm(rng, 32, 32, 4)
+    vein_wave = np.sin((u * 6.0 + v * 4.0 + stone_fbm * 3.5) * math.pi)
+    veins = np.clip((0.12 - np.abs(vein_wave)) / 0.12, 0.0, 1.0) * 0.35
 
-    height = (1.0 - mortar) * (0.72 + 0.16 * stone_fbm + 0.08 * block_hash - pit_mask) + mortar * 0.18
+    height = (1.0 - mortar) * (0.76 + 0.12 * stone_fbm + 0.06 * mineral_grain + 0.06 * block_hash - 0.04 * veins) + mortar * 0.16
 
-    base_col = lerp_rgb((0.68, 0.63, 0.54), (0.82, 0.77, 0.67), 0.5 * stone_fbm + 0.5 * block_hash)
-    # Subtle warm ochre weathering & mortar tint
+    # Warm-ivory dressed limestone centered around #DDD4C5 (0.867, 0.831, 0.773)
+    base_col = lerp_rgb((0.79, 0.75, 0.68), (0.91, 0.87, 0.81), 0.55 * stone_fbm + 0.25 * mineral_grain + 0.20 * block_hash)
+    # Subtle warm mineral veining & gentle weathering
     weather = periodic_fbm(rng, 4, 4, 4)
-    base_col = base_col * (1.0 - 0.15 * weather[..., None]) + np.array([0.48, 0.44, 0.36]) * (0.15 * weather[..., None])
-    mortar_col = np.array([0.42, 0.40, 0.36], dtype=np.float32)[None, None, :]
-    diffuse = base_col * (1.0 - mortar[..., None]) + mortar_col * mortar[..., None]
-    diffuse *= (1.0 - 0.25 * pit_mask[..., None])
+    base_col = base_col * (1.0 - 0.08 * weather[..., None]) + np.array([0.66, 0.61, 0.53], dtype=np.float32) * (0.08 * weather[..., None])
+    base_col = base_col * (1.0 - 0.18 * veins[..., None]) + np.array([0.70, 0.65, 0.58], dtype=np.float32) * (0.18 * veins[..., None])
 
-    ao = np.clip(1.0 - mortar * 0.55 - pit_mask * 0.4, 0.25, 1.0)
-    rough = np.clip(0.65 + 0.22 * stone_fbm + 0.12 * mortar + 0.1 * pit_mask, 0.45, 0.96)
-    normal = height_to_normal(height, strength=3.2)
+    mortar_col = np.array([0.52, 0.49, 0.44], dtype=np.float32)[None, None, :]
+    diffuse = base_col * (1.0 - mortar[..., None]) + mortar_col * mortar[..., None]
+
+    ao = np.clip(1.0 - mortar * 0.55 - 0.08 * veins, 0.30, 1.0)
+    rough = np.clip(0.62 + 0.20 * mineral_grain + 0.10 * stone_fbm + 0.14 * mortar, 0.48, 0.95)
+    normal = height_to_normal(height, strength=2.8)
     return to_u8_rgb(diffuse), normal, pack_orm(ao, rough, 0.0)
 
 
@@ -434,26 +437,30 @@ def gen_crimson_tapestry(rng: np.random.Generator):
 
 def gen_forest_grass(rng: np.random.Generator):
     moss = periodic_fbm(rng, 8, 8, 6)
-    blades = periodic_fbm(rng, 32, 32, 4)
+    clover = periodic_fbm(rng, 24, 24, 5)
+    blades = periodic_fbm(rng, 48, 48, 4)
     soil = periodic_fbm(rng, 16, 16, 5)
-    f1, f2, edge, cid = periodic_worley(rng, 14, 14, jitter=0.9)
+    litter_noise = periodic_fbm(rng, 12, 12, 5)
 
-    # Autumn fallen leaves scattered in grass
-    leaf_mask = np.clip((0.22 - f1) / 0.05, 0.0, 1.0) * (((cid * 19 + 5) % 10) < 3).astype(np.float32)
-    leaf_hue = ((cid * 31) % 11) / 10.0
-    leaf_col = lerp_rgb((0.68, 0.14, 0.07), (0.85, 0.52, 0.10), leaf_hue)
+    # Lush multi-tone woodland emerald/olive moss & clover micro-texture (zero confetti dots)
+    emerald = lerp_rgb((0.08, 0.18, 0.06), (0.20, 0.34, 0.10), 0.55 * moss + 0.45 * blades)
+    olive = lerp_rgb((0.14, 0.23, 0.07), (0.25, 0.35, 0.12), 0.5 * clover + 0.5 * blades)
+    grass_col = emerald * (1.0 - 0.45 * clover[..., None]) + olive * (0.45 * clover[..., None])
 
-    grass_col = lerp_rgb((0.09, 0.19, 0.06), (0.24, 0.38, 0.11), 0.6 * moss + 0.4 * blades)
-    soil_mix = np.clip((0.34 - soil) / 0.16, 0.0, 1.0) * 0.55
-    dirt_col = np.array([0.16, 0.11, 0.07], dtype=np.float32)[None, None, :]
-
+    # Fine dark soil patches
+    soil_mix = np.clip((0.32 - soil) / 0.14, 0.0, 1.0) * 0.45
+    dirt_col = np.array([0.14, 0.10, 0.06], dtype=np.float32)[None, None, :]
     diffuse = grass_col * (1.0 - soil_mix[..., None]) + dirt_col * soil_mix[..., None]
-    diffuse = diffuse * (1.0 - leaf_mask[..., None]) + leaf_col * leaf_mask[..., None]
 
-    height = 0.45 * moss + 0.35 * blades + 0.20 * leaf_mask - 0.2 * soil_mix
-    ao = np.clip(0.55 + 0.45 * blades - 0.25 * soil_mix, 0.3, 1.0)
-    rough = np.clip(0.68 + 0.22 * moss - 0.12 * leaf_mask, 0.45, 0.95)
-    normal = height_to_normal(height, strength=2.8)
+    # Very subtle muted earth-toned organic litter
+    litter_mask = np.clip((litter_noise - 0.68) / 0.18, 0.0, 1.0) * 0.28
+    litter_col = np.array([0.24, 0.18, 0.10], dtype=np.float32)[None, None, :]
+    diffuse = diffuse * (1.0 - litter_mask[..., None]) + litter_col * litter_mask[..., None]
+
+    height = 0.45 * moss + 0.35 * blades + 0.20 * clover - 0.22 * soil_mix
+    ao = np.clip(0.55 + 0.45 * blades - 0.25 * soil_mix, 0.30, 1.0)
+    rough = np.clip(0.68 + 0.22 * moss + 0.08 * soil_mix, 0.48, 0.96)
+    normal = height_to_normal(height, strength=2.6)
     return to_u8_rgb(diffuse), normal, pack_orm(ao, rough, 0.0)
 
 

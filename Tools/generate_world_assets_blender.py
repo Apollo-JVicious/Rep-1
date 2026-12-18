@@ -1035,42 +1035,101 @@ def build_shared_kit() -> None:
     m_moss = ("M_MossyRock", (0.20, 0.28, 0.18, 1.0))
     m_ember = ("M_EmberGlow", (1.0, 0.38, 0.08, 1.0))
 
-    # 1. SM_Rift_Sentinel (layered Gothic armor, pauldrons, crested helm, gold astrolabe halo, crystal core, hovering runic blades)
-    reset_scene()
-    bm = bmesh.new()
-    add_cylinder(bm, 0.04, 0.38, 0.95, segments=6, center=(0, 0, 0.65), mat_idx=2)
-    add_box(bm, (0.62, 0.44, 0.88), center=(0, 0, 1.50), mat_idx=0)
-    add_box(bm, (0.48, 0.48, 0.18), center=(0, 0, 1.15), mat_idx=1)
-    add_box(bm, (1.04, 0.50, 0.28), center=(0, 0, 1.85), mat_idx=1)
-    add_cylinder(bm, 0.24, 0.05, 0.56, segments=6, center=(0, 0, 2.22), mat_idx=0)
-    add_cylinder(bm, 0.18, 0.18, 0.22, segments=8, center=(0, -0.18, 1.52), rot_deg=(90, 0, 0), mat_idx=2)
-    # Gold astrolabe halo behind helm
-    for i in range(16):
-        a0 = (i / 16) * math.tau
-        add_box(bm, (0.18, 0.05, 0.05), center=(math.cos(a0) * 0.56, 0.28, 2.05 + math.sin(a0) * 0.56), rot_deg=(0, math.degrees(a0), 0), mat_idx=1)
-    for sx in (-0.76, 0.76):
-        add_box(bm, (0.12, 0.24, 1.25), center=(sx, 0.10, 1.62), rot_deg=(0, 14 if sx > 0 else -14, 0), mat_idx=0)
-        add_box(bm, (0.06, 0.16, 0.92), center=(sx * 1.28, 0.18, 1.44), rot_deg=(0, 22 if sx > 0 else -22, 0), mat_idx=2)
-    obj = make_obj_from_bm("SM_Rift_Sentinel", bm, [m_slate, m_gold, m_cyan])
-    finalize_and_export([obj], SHARED_DIR / "SM_Rift_Sentinel.fbx")
-
-    # 2. SM_Forest_Stalker (ancient root-and-bark guardian with stag antlers, mossy crag pauldrons, glowing ember eyes & core)
+    # 1. SM_Rift_Sentinel (sleek tapered Gothic armor, curved pauldrons, smooth crested helm, crystal heart, slender runic blades <= 125cm)
     reset_scene()
     bm = bmesh.new()
     uv_layer = bm.loops.layers.uv.verify()
-    add_tapered_limb(bm, [Vector((-0.26, 0, 0)), Vector((-0.26, 0, 0.9))], [0.22, 0.16], segments=8, mat_idx=0, uv_layer=uv_layer)
-    add_tapered_limb(bm, [Vector((0.26, 0, 0)), Vector((0.26, 0, 0.9))], [0.22, 0.16], segments=8, mat_idx=0, uv_layer=uv_layer)
-    add_box(bm, (0.94, 0.58, 0.90), center=(0, 0, 1.32), mat_idx=0)
-    add_box(bm, (1.14, 0.68, 0.34), center=(0, 0, 1.68), mat_idx=1)
-    add_cylinder(bm, 0.16, 0.16, 0.20, segments=8, center=(0, -0.22, 1.35), rot_deg=(90, 0, 0), mat_idx=2)
-    add_box(bm, (0.28, 0.28, 0.96), center=(-0.66, -0.08, 1.20), rot_deg=(12, 0, 0), mat_idx=0)
-    add_box(bm, (0.28, 0.28, 0.96), center=(0.66, -0.08, 1.20), rot_deg=(12, 0, 0), mat_idx=0)
-    add_box(bm, (0.46, 0.44, 0.44), center=(0, -0.06, 1.96), mat_idx=1)
-    for hx in (-0.22, 0.22):
+    # Lower floating crystal spire
+    add_cylinder(bm, 0.03, 0.34, 0.90, segments=8, center=(0, 0, 0.65), mat_idx=2)
+    # Tapered Gothic chestplate & waist
+    add_cylinder(bm, 0.22, 0.36, 0.78, segments=8, center=(0, 0, 1.48), mat_idx=0)
+    add_cylinder(bm, 0.24, 0.22, 0.16, segments=8, center=(0, 0, 1.08), mat_idx=1)
+    # Sculpted curved pauldrons
+    for sx in (-0.42, 0.42):
+        s = 1 if sx > 0 else -1
+        add_tapered_limb(
+            bm,
+            [Vector((sx * 0.65, 0, 1.82)), Vector((sx, 0, 1.76)), Vector((sx * 1.18, 0.04, 1.56))],
+            [0.14, 0.16, 0.07],
+            segments=8, mat_idx=1, uv_layer=uv_layer,
+        )
+    # Smooth crested helm
+    add_cylinder(bm, 0.20, 0.04, 0.52, segments=10, center=(0, 0, 2.16), mat_idx=0)
+    add_box(bm, (0.04, 0.26, 0.32), center=(0, 0.02, 2.34), rot_deg=(-12, 0, 0), mat_idx=1)
+    # Faceted crystal heart
+    add_cylinder(bm, 0.14, 0.14, 0.20, segments=8, center=(0, -0.22, 1.52), rot_deg=(90, 0, 0), mat_idx=2)
+    # Compact gold astrolabe halo (radius 0.48m)
+    for i in range(16):
+        a0 = (i / 16) * math.tau
+        add_box(bm, (0.14, 0.04, 0.04), center=(math.cos(a0) * 0.48, 0.24, 2.02 + math.sin(a0) * 0.48), rot_deg=(0, math.degrees(a0), 0), mat_idx=1)
+    # Slender floating runic sword-blades kept <= 1.05m radius
+    for sx, sz, ang in ((-0.78, 1.58, -14), (0.78, 1.58, 14), (-0.98, 1.38, -24), (0.98, 1.38, 24)):
+        add_cylinder(bm, 0.015, 0.065, 0.85, segments=6, center=(sx, 0.12, sz), rot_deg=(0, ang, 0), mat_idx=2)
+        add_box(bm, (0.16, 0.04, 0.03), center=(sx, 0.12, sz + 0.38), rot_deg=(0, ang, 0), mat_idx=1)
+    obj = make_obj_from_bm("SM_Rift_Sentinel", bm, [m_slate, m_gold, m_cyan])
+    finalize_and_export([obj], SHARED_DIR / "SM_Rift_Sentinel.fbx", smooth=True)
+
+    # 2. SM_Forest_Stalker (subdivided organic gnarled-root limbs, hunched mossy-bark torso, curved stag antlers, ember eyes/core)
+    reset_scene()
+    bm = bmesh.new()
+    uv_layer = bm.loops.layers.uv.verify()
+    rng = random.Random(77)
+    # Gnarled root legs
+    for sx in (-0.28, 0.28):
+        s = 1 if sx > 0 else -1
+        add_tapered_limb(
+            bm,
+            [Vector((sx * 1.15, -0.05, 0.0)), Vector((sx, 0.04, 0.45)), Vector((sx * 0.9, -0.02, 0.95))],
+            [0.24, 0.17, 0.19],
+            segments=10, mat_idx=0, uv_layer=uv_layer,
+        )
+    # Subdivided organic hunched mossy-bark torso
+    ret = bmesh.ops.create_icosphere(bm, subdivisions=3, radius=0.52)
+    torso_verts = set(ret["verts"])
+    for v in torso_verts:
+        wob = math.sin(v.co.x * 6.0) * math.cos(v.co.z * 5.0) * 0.08
+        v.co.x *= 1.15 + wob
+        v.co.y = v.co.y * 0.85 - (0.08 if v.co.z > 0.1 else 0.0)
+        v.co.z = v.co.z * 1.25 + 1.38
+    for f in bm.faces:
+        if all(v in torso_verts for v in f.verts):
+            f.material_index = 1 if f.normal.z > 0.32 else 0
+    # Gnarled root arms
+    for sx in (-0.58, 0.58):
+        s = 1 if sx > 0 else -1
+        add_tapered_limb(
+            bm,
+            [Vector((sx * 0.8, 0.0, 1.62)), Vector((sx * 1.25, -0.08, 1.25)), Vector((sx * 1.15, -0.18, 0.72))],
+            [0.18, 0.13, 0.07],
+            segments=9, mat_idx=0, uv_layer=uv_layer,
+        )
+    # Organic head + curved stag antlers + ember core & eyes
+    ret_h = bmesh.ops.create_icosphere(bm, subdivisions=2, radius=0.25)
+    h_verts = set(ret_h["verts"])
+    for v in h_verts:
+        v.co.x *= 0.95
+        v.co.y = v.co.y * 1.05 - 0.16
+        v.co.z = v.co.z * 1.05 + 1.98
+    for f in bm.faces:
+        if all(v in h_verts for v in f.verts):
+            f.material_index = 1
+    for hx in (-0.18, 0.18):
         s = 1 if hx > 0 else -1
-        add_tapered_limb(bm, [Vector((hx, -0.04, 2.16)), Vector((hx + s * 0.22, -0.08, 2.55)), Vector((hx + s * 0.38, 0.02, 2.85))], [0.07, 0.045, 0.015], segments=6, mat_idx=0, uv_layer=uv_layer)
-    for ex in (-0.11, 0.11):
-        add_box(bm, (0.09, 0.06, 0.06), center=(ex, -0.28, 1.98), mat_idx=2)
+        add_tapered_limb(
+            bm,
+            [Vector((hx, -0.12, 2.16)), Vector((hx + s * 0.25, -0.08, 2.52)), Vector((hx + s * 0.42, 0.08, 2.88))],
+            [0.065, 0.04, 0.014],
+            segments=7, mat_idx=0, uv_layer=uv_layer,
+        )
+        add_tapered_limb(
+            bm,
+            [Vector((hx + s * 0.25, -0.08, 2.52)), Vector((hx + s * 0.12, -0.24, 2.75))],
+            [0.035, 0.012],
+            segments=6, mat_idx=0, uv_layer=uv_layer,
+        )
+    add_cylinder(bm, 0.14, 0.14, 0.18, segments=8, center=(0, -0.36, 1.42), rot_deg=(90, 0, 0), mat_idx=2)
+    for ex in (-0.09, 0.09):
+        add_box(bm, (0.07, 0.05, 0.05), center=(ex, -0.41, 2.00), mat_idx=2)
     obj = make_obj_from_bm("SM_Forest_Stalker", bm, [m_bark, m_moss, m_ember])
     finalize_and_export([obj], SHARED_DIR / "SM_Forest_Stalker.fbx", smooth=True)
 
