@@ -135,24 +135,25 @@ bool UAdaptiveMusicSubsystem::StartMusicSession(USoundBase* MasterMetaSoundSourc
 		return false;
 	}
 
-	MasterClock->SetBeatsPerMinute(World, FQuartzQuantizationBoundary(), FOnQuartzCommandEventBP(), MasterClock, CurrentBPM);
+	UQuartzClockHandle* ClockHandlePtr = MasterClock.Get();
+	MasterClock->SetBeatsPerMinute(World, FQuartzQuantizationBoundary(), FOnQuartzCommandEventBP(), ClockHandlePtr, CurrentBPM);
 
 	FOnQuartzMetronomeEventBP MetronomeDelegate;
 	MetronomeDelegate.BindUFunction(this, FName("HandleQuartzQuantization"));
-	MasterClock->SubscribeToQuantizationEvent(World, EQuartzCommandQuantization::Beat, MetronomeDelegate, MasterClock);
-	MasterClock->SubscribeToQuantizationEvent(World, EQuartzCommandQuantization::Bar, MetronomeDelegate, MasterClock);
-	MasterClock->SubscribeToQuantizationEvent(World, EQuartzCommandQuantization::EighthNote, MetronomeDelegate, MasterClock);
+	MasterClock->SubscribeToQuantizationEvent(World, EQuartzCommandQuantization::Beat, MetronomeDelegate, ClockHandlePtr);
+	MasterClock->SubscribeToQuantizationEvent(World, EQuartzCommandQuantization::Bar, MetronomeDelegate, ClockHandlePtr);
+	MasterClock->SubscribeToQuantizationEvent(World, EQuartzCommandQuantization::EighthNote, MetronomeDelegate, ClockHandlePtr);
 
 	MusicAudioComponent = UGameplayStatics::SpawnSound2D(World, MasterMetaSoundSource, 1.0f, 1.0f, 0.0f, nullptr, true, false);
 	if (MusicAudioComponent)
 	{
 		FQuartzQuantizationBoundary StartBoundary(EQuartzCommandQuantization::Bar, 1.0f, EQuarztQuantizationReference::BarRelative);
-		MusicAudioComponent->PlayQuantized(World, MasterClock, StartBoundary, FOnQuartzCommandEventBP());
+		MusicAudioComponent->PlayQuantized(World, ClockHandlePtr, StartBoundary, FOnQuartzCommandEventBP());
 	}
 
 	LastBeatWorldTimeSeconds = World->GetTimeSeconds();
 	ApplyStateToMetaSound(InitialState);
-	MasterClock->StartClock(World, MasterClock);
+	MasterClock->StartClock(World, ClockHandlePtr);
 	return true;
 }
 
@@ -167,7 +168,8 @@ void UAdaptiveMusicSubsystem::StopMusicSession()
 	{
 		if (MasterClock)
 		{
-			MasterClock->StopClock(World, true, MasterClock);
+			UQuartzClockHandle* ClockHandlePtr = MasterClock.Get();
+			MasterClock->StopClock(World, true, ClockHandlePtr);
 		}
 	}
 	MasterClock = nullptr;
@@ -290,7 +292,8 @@ void UAdaptiveMusicSubsystem::ApplyStateToMetaSound(EAdaptiveMusicState State)
 		CurrentBPM = Track->BPM;
 		if (MasterClock && GetWorld())
 		{
-			MasterClock->SetBeatsPerMinute(GetWorld(), FQuartzQuantizationBoundary(), FOnQuartzCommandEventBP(), MasterClock, CurrentBPM);
+			UQuartzClockHandle* ClockHandlePtr = MasterClock.Get();
+			MasterClock->SetBeatsPerMinute(GetWorld(), FQuartzQuantizationBoundary(), FOnQuartzCommandEventBP(), ClockHandlePtr, CurrentBPM);
 		}
 	}
 

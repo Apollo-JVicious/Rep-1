@@ -46,3 +46,6 @@ AudioMasters_Local/
 # Blender backup files
 *.blend1
 *.blend2
+
+# Unreal project backups
+*.uproject.bak

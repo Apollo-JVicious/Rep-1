@@ -54,43 +54,22 @@
     {
       "track_id": "CZ_Tension_01",
       "state": "Tension",
-      "bpm": 112,
+      "bpm": 104,
       "time_sig_num": 4,
       "time_sig_den": 4,
-      "key": "Dm",
+      "key": "Em",
       "loop_start_bar": 1,
       "loop_end_bar": 33,
       "pickup_beats": 0,
       "transition_quantization": "Bar",
-      "master_backup_ref": "AudioMasters_Local/Music/CZ_Tension_01_112BPM_Dm_Master.wav",
+      "master_backup_ref": "AudioMasters_Local/Music/CZ_Tension_01_104BPM_Em_Master.wav",
       "stems": [
         {
           "role": "Base",
-          "wav_path": "Content/Audio/Music/Tension/MUS_Tension_112BPM_Dm_Base.wav",
+          "wav_path": "Content/Audio/Music/Tension/MUS_Forest_104BPM_Em_Base.wav",
           "min_intensity": 0.0,
           "max_intensity": 1.0,
           "fade_beats": 4.0
-        },
-        {
-          "role": "Drums",
-          "wav_path": "Content/Audio/Music/Tension/MUS_Tension_112BPM_Dm_Drums.wav",
-          "min_intensity": 0.1,
-          "max_intensity": 0.35,
-          "fade_beats": 2.0
-        },
-        {
-          "role": "Bass",
-          "wav_path": "Content/Audio/Music/Tension/MUS_Tension_112BPM_Dm_Bass.wav",
-          "min_intensity": 0.25,
-          "max_intensity": 0.6,
-          "fade_beats": 2.0
-        },
-        {
-          "role": "Lead",
-          "wav_path": "Content/Audio/Music/Tension/MUS_Tension_112BPM_Dm_Lead.wav",
-          "min_intensity": 0.6,
-          "max_intensity": 0.9,
-          "fade_beats": 2.0
         }
       ]
     },

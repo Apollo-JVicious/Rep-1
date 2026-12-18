@@ -1,0 +1,910 @@
+r"""Idempotent UE 5.8 World, Asset, Material & Map Builder for Crimson Zero (Wave 1B).
+
+Run headless via UnrealEditor-Cmd.exe (in Wave 2, after Core C++ & Audio are built):
+  UnrealEditor-Cmd.exe CrimsonZero.uproject -run=pythonscript -script="Tools/build_playable_worlds_ue5.py"
+
+Creates & saves:
+  - Audio imports via Tools/import_local_music.py
+  - SkeletalMeshes & AnimSequences: SK_Aria, Anim_Aria_Walk/Run, SK_Zero, Anim_Zero_Walk/Run
+  - Hair StaticMeshes: SM_Aria_Hair_LongSilk, SM_Zero_Hair_ShortFlow
+  - Weapons: SM_Crimson_Sword_Standard, SM_Crimson_Sword_Awakened, SM_Crimson_Amulet, SM_Zero_BoStaff
+  - All Academy (14) & Forest (13) environment StaticMeshes with proper collision
+  - PBR Materials & Material Instances under /Game/Materials/World/
+  - 3 Playable Maps:
+      /Game/Maps/L_TitleScreen
+      /Game/Maps/L_Zero_Academy
+      /Game/Maps/L_Aria_Forest
+"""
+from __future__ import annotations
+
+import math
+import random
+import sys
+from pathlib import Path
+
+import unreal
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+TOOLS_DIR = PROJECT_ROOT / "Tools"
+if str(TOOLS_DIR) not in sys.path:
+    sys.path.insert(0, str(TOOLS_DIR))
+
+MEL = unreal.MaterialEditingLibrary
+EAL = unreal.EditorAssetLibrary
+
+
+def _ensure_dir(pkg_dir: str) -> None:
+    if not EAL.does_directory_exist(pkg_dir):
+        EAL.make_directory(pkg_dir)
+
+
+def _import_fbx_task(
+    fbx_path: Path,
+    dest_pkg: str,
+    dest_name: str,
+    options: unreal.FbxImportUI,
+    force_reimport: bool = False,
+) -> unreal.Object | None:
+    full_pkg = f"{dest_pkg}/{dest_name}"
+    if EAL.does_asset_exist(full_pkg) and not force_reimport:
+        return EAL.load_asset(full_pkg)
+    if not fbx_path.is_file():
+        unreal.log_warning(f"[Wave1B] Missing FBX: {fbx_path}")
+        return None
+    _ensure_dir(dest_pkg)
+    task = unreal.AssetImportTask()
+    task.filename = str(fbx_path)
+    task.destination_path = dest_pkg
+    task.destination_name = dest_name
+    task.replace_existing = True
+    task.automated = True
+    task.save = True
+    task.options = options
+    unreal.AssetToolsHelpers.get_asset_tools().import_asset_tasks([task])
+    return EAL.load_asset(full_pkg)
+
+
+def import_static_mesh(
+    fbx_path: Path,
+    dest_pkg: str,
+    dest_name: str | None = None,
+    complex_collision: bool = False,
+    force_reimport: bool = False,
+) -> unreal.StaticMesh | None:
+    name = dest_name or fbx_path.stem
+    ui = unreal.FbxImportUI()
+    ui.import_mesh = True
+    ui.import_as_skeletal = False
+    ui.import_animations = False
+    ui.import_materials = True
+    ui.import_textures = True
+    ui.mesh_type_to_import = unreal.FBXImportType.FBXIT_STATIC_MESH
+    ui.static_mesh_import_data.combine_meshes = True
+    ui.static_mesh_import_data.auto_generate_collision = not complex_collision
+    ui.static_mesh_import_data.generate_lightmap_u_vs = True
+    sm = _import_fbx_task(fbx_path, dest_pkg, name, ui, force_reimport=force_reimport)
+    if isinstance(sm, unreal.StaticMesh) and complex_collision:
+        bs = sm.get_editor_property("body_setup")
+        if bs is not None:
+            bs.set_editor_property("collision_trace_flag", unreal.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE)
+            EAL.save_loaded_asset(sm)
+    return sm if isinstance(sm, unreal.StaticMesh) else None
+
+
+def import_skeletal_mesh(fbx_path: Path, dest_pkg: str, dest_name: str) -> unreal.SkeletalMesh | None:
+    ui = unreal.FbxImportUI()
+    ui.import_mesh = True
+    ui.import_as_skeletal = True
+    ui.import_animations = False
+    ui.import_materials = True
+    ui.import_textures = True
+    ui.create_physics_asset = True
+    ui.mesh_type_to_import = unreal.FBXImportType.FBXIT_SKELETAL_MESH
+    sk = _import_fbx_task(fbx_path, dest_pkg, dest_name, ui)
+    return sk if isinstance(sk, unreal.SkeletalMesh) else None
+
+
+def import_anim_sequence(
+    fbx_path: Path,
+    dest_pkg: str,
+    dest_name: str,
+    skeleton: unreal.Skeleton,
+) -> unreal.AnimSequence | None:
+    ui = unreal.FbxImportUI()
+    ui.import_mesh = False
+    ui.import_as_skeletal = True
+    ui.import_animations = True
+    ui.import_materials = False
+    ui.import_textures = False
+    ui.skeleton = skeleton
+    ui.mesh_type_to_import = unreal.FBXImportType.FBXIT_ANIMATION
+    anim = _import_fbx_task(fbx_path, dest_pkg, dest_name, ui)
+    return anim if isinstance(anim, unreal.AnimSequence) else None
+
+
+# ==============================================================================
+# 1. MATERIALS & MATERIAL INSTANCES
+# ==============================================================================
+
+def _create_base_material(pkg: str, name: str, builder_fn) -> unreal.Material:
+    full = f"{pkg}/{name}"
+    if EAL.does_asset_exist(full):
+        mat = EAL.load_asset(full)
+    else:
+        _ensure_dir(pkg)
+        mat = unreal.AssetToolsHelpers.get_asset_tools().create_asset(
+            name, pkg, unreal.Material, unreal.MaterialFactoryNew()
+        )
+        builder_fn(mat)
+    mat.set_editor_property("used_with_skeletal_mesh", True)
+    mat.set_editor_property("used_with_instanced_static_meshes", True)
+    MEL.recompile_material(mat)
+    EAL.save_loaded_asset(mat)
+    return mat
+
+
+def _vec_param(mat, name: str, rgba: tuple[float, float, float, float], x: int, y: int):
+    node = MEL.create_material_expression(mat, unreal.MaterialExpressionVectorParameter, x, y)
+    node.set_editor_property("parameter_name", name)
+    node.set_editor_property("default_value", unreal.LinearColor(*rgba))
+    return node
+
+
+def _scl_param(mat, name: str, val: float, x: int, y: int):
+    node = MEL.create_material_expression(mat, unreal.MaterialExpressionScalarParameter, x, y)
+    node.set_editor_property("parameter_name", name)
+    node.set_editor_property("default_value", float(val))
+    return node
+
+
+def _update_mpc_dither_defaults() -> None:
+    mpc = EAL.load_asset("/Game/Materials/MPC_DitherOcclusion")
+    if mpc is None:
+        return
+    updates = {"CutawayRadius": 55.0, "FadeSoftness": 30.0, "MinOpacity": 0.25}
+    scls = list(mpc.get_editor_property("scalar_parameters"))
+    for p in scls:
+        pname = str(p.get_editor_property("parameter_name"))
+        if pname in updates:
+            p.set_editor_property("default_value", updates[pname])
+    mpc.set_editor_property("scalar_parameters", scls)
+    EAL.save_loaded_asset(mpc)
+
+
+def build_materials() -> dict[str, unreal.MaterialInterface]:
+    _update_mpc_dither_defaults()
+    pkg = "/Game/Materials/World"
+    _ensure_dir(pkg)
+
+    def build_opaque_pbr(mat: unreal.Material):
+        bc = _vec_param(mat, "BaseColor", (0.5, 0.5, 0.5, 1.0), -380, -180)
+        met = _scl_param(mat, "Metallic", 0.0, -380, 0)
+        spec = _scl_param(mat, "Specular", 0.45, -380, 120)
+        rgh = _scl_param(mat, "Roughness", 0.65, -380, 240)
+        MEL.connect_material_property(bc, "RGB", unreal.MaterialProperty.MP_BASE_COLOR)
+        MEL.connect_material_property(met, "", unreal.MaterialProperty.MP_METALLIC)
+        MEL.connect_material_property(spec, "", unreal.MaterialProperty.MP_SPECULAR)
+        MEL.connect_material_property(rgh, "", unreal.MaterialProperty.MP_ROUGHNESS)
+
+    def build_dither_interior(mat: unreal.Material):
+        mat.set_editor_property("blend_mode", unreal.BlendMode.BLEND_MASKED)
+        mat.set_editor_property("two_sided", True)
+        bc = _vec_param(mat, "BaseColor", (0.65, 0.62, 0.56, 1.0), -420, -220)
+        met = _scl_param(mat, "Metallic", 0.0, -420, -40)
+        rgh = _scl_param(mat, "Roughness", 0.72, -420, 80)
+        wfade = _scl_param(mat, "WallFadeAlpha", 1.0, -680, 220)
+        cstr = _scl_param(mat, "CutawayStrength", 1.0, -680, 340)
+        MEL.connect_material_property(bc, "RGB", unreal.MaterialProperty.MP_BASE_COLOR)
+        MEL.connect_material_property(met, "", unreal.MaterialProperty.MP_METALLIC)
+        MEL.connect_material_property(rgh, "", unreal.MaterialProperty.MP_ROUGHNESS)
+
+        mf = EAL.load_asset("/Game/Materials/MF_CrimsonDitherOcclusion")
+        if mf is not None:
+            mfc = MEL.create_material_expression(mat, unreal.MaterialExpressionMaterialFunctionCall, -380, 260)
+            mfc.set_material_function(mf)
+            MEL.connect_material_expressions(wfade, "", mfc, "WallFadeAlpha")
+            MEL.connect_material_expressions(cstr, "", mfc, "CutawayStrength")
+            MEL.connect_material_property(mfc, "OpacityMask", unreal.MaterialProperty.MP_OPACITY_MASK)
+        else:
+            MEL.connect_material_property(wfade, "", unreal.MaterialProperty.MP_OPACITY_MASK)
+
+    def build_hair_gradient(mat: unreal.Material):
+        mat.set_editor_property("two_sided", True)
+        root_col = _vec_param(mat, "RootColor", (0.04, 0.04, 0.06, 1.0), -620, -200)
+        tip_col = _vec_param(mat, "TipColor", (0.18, 0.03, 0.05, 1.0), -620, -20)
+        uv = MEL.create_material_expression(mat, unreal.MaterialExpressionTextureCoordinate, -640, 160)
+        mask_v = MEL.create_material_expression(mat, unreal.MaterialExpressionComponentMask, -440, 160)
+        mask_v.set_editor_property("r", False)
+        mask_v.set_editor_property("g", True)
+        mask_v.set_editor_property("b", False)
+        mask_v.set_editor_property("a", False)
+        MEL.connect_material_expressions(uv, "", mask_v, "")
+        lerp = MEL.create_material_expression(mat, unreal.MaterialExpressionLinearInterpolate, -240, -60)
+        MEL.connect_material_expressions(root_col, "RGB", lerp, "A")
+        MEL.connect_material_expressions(tip_col, "RGB", lerp, "B")
+        MEL.connect_material_expressions(mask_v, "", lerp, "Alpha")
+        rgh = _scl_param(mat, "Roughness", 0.35, -240, 180)
+        spec = _scl_param(mat, "Specular", 0.65, -240, 280)
+        MEL.connect_material_property(lerp, "", unreal.MaterialProperty.MP_BASE_COLOR)
+        MEL.connect_material_property(rgh, "", unreal.MaterialProperty.MP_ROUGHNESS)
+        MEL.connect_material_property(spec, "", unreal.MaterialProperty.MP_SPECULAR)
+
+    def build_emissive_glow(mat: unreal.Material):
+        col = _vec_param(mat, "EmissiveColor", (0.15, 0.85, 1.0, 1.0), -460, -80)
+        intensity = _scl_param(mat, "EmissiveIntensity", 6.0, -460, 100)
+        mul = MEL.create_material_expression(mat, unreal.MaterialExpressionMultiply, -220, 0)
+        MEL.connect_material_expressions(col, "RGB", mul, "A")
+        MEL.connect_material_expressions(intensity, "", mul, "B")
+        MEL.connect_material_property(col, "RGB", unreal.MaterialProperty.MP_BASE_COLOR)
+        MEL.connect_material_property(mul, "", unreal.MaterialProperty.MP_EMISSIVE_COLOR)
+
+    def build_water(mat: unreal.Material):
+        col = _vec_param(mat, "BaseColor", (0.04, 0.16, 0.22, 1.0), -380, -140)
+        met = _scl_param(mat, "Metallic", 0.1, -380, 20)
+        spec = _scl_param(mat, "Specular", 0.9, -380, 120)
+        rgh = _scl_param(mat, "Roughness", 0.06, -380, 220)
+        MEL.connect_material_property(col, "RGB", unreal.MaterialProperty.MP_BASE_COLOR)
+        MEL.connect_material_property(met, "", unreal.MaterialProperty.MP_METALLIC)
+        MEL.connect_material_property(spec, "", unreal.MaterialProperty.MP_SPECULAR)
+        MEL.connect_material_property(rgh, "", unreal.MaterialProperty.MP_ROUGHNESS)
+
+    m_pbr = _create_base_material(pkg, "M_CZ_OpaquePBR", build_opaque_pbr)
+    m_dither = _create_base_material(pkg, "M_CZ_DitherInterior", build_dither_interior)
+    m_hair = _create_base_material(pkg, "M_CZ_HairGradient", build_hair_gradient)
+    m_glow = _create_base_material(pkg, "M_CZ_EmissiveGlow", build_emissive_glow)
+    m_water = _create_base_material(pkg, "M_CZ_Water", build_water)
+
+    mats: dict[str, unreal.MaterialInterface] = {
+        "M_CZ_OpaquePBR": m_pbr,
+        "M_CZ_DitherInterior": m_dither,
+        "M_CZ_HairGradient": m_hair,
+        "M_CZ_EmissiveGlow": m_glow,
+        "M_CZ_Water": m_water,
+    }
+
+    def make_mi(
+        name: str,
+        parent: unreal.MaterialInterface,
+        vecs: dict[str, tuple[float, float, float, float]] | None = None,
+        scls: dict[str, float] | None = None,
+    ) -> unreal.MaterialInstanceConstant:
+        full = f"{pkg}/{name}"
+        if EAL.does_asset_exist(full):
+            mi = EAL.load_asset(full)
+        else:
+            mi = unreal.AssetToolsHelpers.get_asset_tools().create_asset(
+                name, pkg, unreal.MaterialInstanceConstant, unreal.MaterialInstanceConstantFactoryNew()
+            )
+        MEL.set_material_instance_parent(mi, parent)
+        for k, v in (vecs or {}).items():
+            MEL.set_material_instance_vector_parameter_value(mi, k, unreal.LinearColor(*v))
+        for k, v in (scls or {}).items():
+            MEL.set_material_instance_scalar_parameter_value(mi, k, float(v))
+        EAL.save_loaded_asset(mi)
+        mats[name] = mi
+        return mi
+
+    # Themed Material Instances
+    make_mi("MI_Limestone", m_pbr, {"BaseColor": (0.68, 0.64, 0.56, 1.0)}, {"Roughness": 0.78})
+    make_mi("MI_DarkSlate", m_pbr, {"BaseColor": (0.14, 0.16, 0.21, 1.0)}, {"Roughness": 0.58})
+    make_mi("MI_OakFloor", m_pbr, {"BaseColor": (0.24, 0.14, 0.08, 1.0)}, {"Roughness": 0.52})
+    make_mi("MI_LacquerWood", m_pbr, {"BaseColor": (0.09, 0.04, 0.03, 1.0)}, {"Roughness": 0.28})
+    make_mi("MI_Brass", m_pbr, {"BaseColor": (0.82, 0.64, 0.22, 1.0)}, {"Metallic": 0.92, "Roughness": 0.26})
+    make_mi("MI_GoldTrim", m_pbr, {"BaseColor": (0.92, 0.74, 0.26, 1.0)}, {"Metallic": 0.95, "Roughness": 0.22})
+    make_mi("MI_CrimsonFabric", m_pbr, {"BaseColor": (0.48, 0.05, 0.08, 1.0)}, {"Roughness": 0.85})
+    make_mi("MI_Parchment", m_pbr, {"BaseColor": (0.82, 0.76, 0.62, 1.0)}, {"Roughness": 0.82})
+    make_mi("MI_ForestGrass", m_pbr, {"BaseColor": (0.14, 0.23, 0.10, 1.0)}, {"Roughness": 0.88})
+    make_mi("MI_DirtPath", m_pbr, {"BaseColor": (0.25, 0.18, 0.12, 1.0)}, {"Roughness": 0.90})
+    make_mi("MI_PineNeedles", m_pbr, {"BaseColor": (0.08, 0.19, 0.09, 1.0)}, {"Roughness": 0.76})
+    make_mi("MI_CrimsonFoliage", m_pbr, {"BaseColor": (0.55, 0.10, 0.08, 1.0)}, {"Roughness": 0.72})
+    make_mi("MI_GoldenFoliage", m_pbr, {"BaseColor": (0.76, 0.50, 0.12, 1.0)}, {"Roughness": 0.70})
+    make_mi("MI_Bark", m_pbr, {"BaseColor": (0.18, 0.12, 0.08, 1.0)}, {"Roughness": 0.88})
+    make_mi("MI_BirchBark", m_pbr, {"BaseColor": (0.80, 0.78, 0.72, 1.0)}, {"Roughness": 0.78})
+    make_mi("MI_MossyRock", m_pbr, {"BaseColor": (0.22, 0.24, 0.20, 1.0)}, {"Roughness": 0.84})
+    make_mi("MI_CabinTimber", m_pbr, {"BaseColor": (0.26, 0.16, 0.09, 1.0)}, {"Roughness": 0.76})
+    make_mi("MI_WroughtIron", m_pbr, {"BaseColor": (0.12, 0.12, 0.14, 1.0)}, {"Metallic": 0.85, "Roughness": 0.42})
+
+    make_mi("MI_ManaCyan", m_glow, {"EmissiveColor": (0.14, 0.86, 1.0, 1.0)}, {"EmissiveIntensity": 7.5})
+    make_mi("MI_ManaViolet", m_glow, {"EmissiveColor": (0.62, 0.25, 1.0, 1.0)}, {"EmissiveIntensity": 6.0})
+    make_mi("MI_EmberGlow", m_glow, {"EmissiveColor": (1.0, 0.36, 0.06, 1.0)}, {"EmissiveIntensity": 8.5})
+
+    make_mi("MI_ZeroHair", m_hair, {"RootColor": (0.09, 0.07, 0.06, 1.0), "TipColor": (0.18, 0.14, 0.12, 1.0)})
+    make_mi("MI_AriaHair", m_hair, {"RootColor": (0.85, 0.65, 0.22, 1.0), "TipColor": (0.82, 0.14, 0.08, 1.0)})
+
+    make_mi("MI_InteriorWall_Limestone", m_dither, {"BaseColor": (0.65, 0.61, 0.54, 1.0)}, {"Roughness": 0.78})
+    make_mi("MI_InteriorRoof_DarkSlate", m_dither, {"BaseColor": (0.16, 0.17, 0.22, 1.0)}, {"Roughness": 0.65})
+    make_mi("MI_InteriorWall_Timber", m_dither, {"BaseColor": (0.28, 0.17, 0.10, 1.0)}, {"Roughness": 0.76})
+    make_mi("MI_InteriorRoof_Timber", m_dither, {"BaseColor": (0.20, 0.12, 0.07, 1.0)}, {"Roughness": 0.78})
+
+    return mats
+
+
+def _assign_mesh_materials(sm: unreal.StaticMesh | None, slot_map: dict[str, unreal.MaterialInterface]) -> None:
+    if sm is None:
+        return
+    static_mats = sm.get_editor_property("static_materials")
+    changed = False
+    for i, smat in enumerate(static_mats):
+        slot_name = str(smat.material_slot_name)
+        for key, mi in slot_map.items():
+            if key in slot_name:
+                sm.set_material(i, mi)
+                changed = True
+                break
+    if changed:
+        EAL.save_loaded_asset(sm)
+
+
+# ==============================================================================
+# 2. IMPORT ALL ASSETS
+# ==============================================================================
+
+def import_all_assets(mats: dict[str, unreal.MaterialInterface]) -> dict[str, unreal.Object]:
+    assets: dict[str, unreal.Object] = {}
+
+    # Audio
+    try:
+        import import_local_music
+        audio_res = import_local_music.import_all_audio(PROJECT_ROOT)
+        unreal.log(f"[Wave1B] Audio import: {audio_res}")
+    except Exception as exc:
+        unreal.log_warning(f"[Wave1B] import_local_music warning: {exc}")
+
+    # Characters & Anims
+    sk_aria = import_skeletal_mesh(
+        PROJECT_ROOT / "Content/Characters/Aria/Meshy_Aria_Rigged/Aria_UE5_Rigged.fbx",
+        "/Game/Characters/Aria",
+        "SK_Aria",
+    )
+    if sk_aria:
+        assets["SK_Aria"] = sk_aria
+        assets["Anim_Aria_Walk"] = import_anim_sequence(
+            PROJECT_ROOT / "Content/Characters/Aria/Meshy_Aria_Rigged/Animations/Walking/Meshy_AI_model_20261218_animated_ue5_mannequin_Walking/Meshy_AI_model_20261218_animated_ue5_mannequin_Walking.fbx",
+            "/Game/Characters/Aria",
+            "Anim_Aria_Walk",
+            sk_aria.skeleton,
+        )
+        assets["Anim_Aria_Run"] = import_anim_sequence(
+            PROJECT_ROOT / "Content/Characters/Aria/Meshy_Aria_Rigged/Animations/Running/Meshy_AI_model_20261218_animated_ue5_mannequin_Running/Meshy_AI_model_20261218_animated_ue5_mannequin_Running.fbx",
+            "/Game/Characters/Aria",
+            "Anim_Aria_Run",
+            sk_aria.skeleton,
+        )
+
+    sk_zero = import_skeletal_mesh(
+        PROJECT_ROOT / "Content/Characters/Zero/Meshy_Zero_Rigged/Zero_UE5_Rigged.fbx",
+        "/Game/Characters/Zero",
+        "SK_Zero",
+    )
+    if sk_zero:
+        assets["SK_Zero"] = sk_zero
+        assets["Anim_Zero_Walk"] = import_anim_sequence(
+            PROJECT_ROOT / "Content/Characters/Zero/Meshy_Zero_Rigged/Animations/Walking/Meshy_AI_model_20261218_animated_ue5_mannequin_Walking/Meshy_AI_model_20261218_animated_ue5_mannequin_Walking.fbx",
+            "/Game/Characters/Zero",
+            "Anim_Zero_Walk",
+            sk_zero.skeleton,
+        )
+        assets["Anim_Zero_Run"] = import_anim_sequence(
+            PROJECT_ROOT / "Content/Characters/Zero/Meshy_Zero_Rigged/Animations/Running/Meshy_AI_model_20261218_animated_ue5_mannequin_Running/Meshy_AI_model_20261218_animated_ue5_mannequin_Running.fbx",
+            "/Game/Characters/Zero",
+            "Anim_Zero_Run",
+            sk_zero.skeleton,
+        )
+
+    # Hair StaticMeshes (force reimport so centered skull-origin FBXs update)
+    sm_aria_hair = import_static_mesh(
+        PROJECT_ROOT / "Content/Characters/Aria/SM_Aria_Hair_LongSilk.fbx",
+        "/Game/Characters/Aria",
+        "SM_Aria_Hair_LongSilk",
+        force_reimport=True,
+    )
+    _assign_mesh_materials(sm_aria_hair, {"M_AriaHair": mats["MI_AriaHair"]})
+    assets["SM_Aria_Hair_LongSilk"] = sm_aria_hair
+
+    sm_zero_hair = import_static_mesh(
+        PROJECT_ROOT / "Content/Characters/Zero/SM_Zero_Hair_ShortFlow.fbx",
+        "/Game/Characters/Zero",
+        "SM_Zero_Hair_ShortFlow",
+        force_reimport=True,
+    )
+    _assign_mesh_materials(sm_zero_hair, {"M_ZeroHair": mats["MI_ZeroHair"]})
+    assets["SM_Zero_Hair_ShortFlow"] = sm_zero_hair
+
+    # Weapons
+    assets["SM_Crimson_Sword_Standard"] = import_static_mesh(
+        PROJECT_ROOT / "Content/Weapons/Crimson_Sword_Standard_v2.fbx",
+        "/Game/Weapons",
+        "SM_Crimson_Sword_Standard",
+    )
+    assets["SM_Crimson_Sword_Awakened"] = import_static_mesh(
+        PROJECT_ROOT / "Content/Weapons/Crimson_Sword_Awakened_v2.fbx",
+        "/Game/Weapons",
+        "SM_Crimson_Sword_Awakened",
+    )
+    assets["SM_Crimson_Amulet"] = import_static_mesh(
+        PROJECT_ROOT / "Content/Weapons/Crimson_Amulet.fbx",
+        "/Game/Weapons",
+        "SM_Crimson_Amulet",
+    )
+
+    slot_map = {
+        "M_Limestone": mats["MI_Limestone"],
+        "M_DarkSlate": mats["MI_DarkSlate"],
+        "M_OakWood": mats["MI_OakFloor"],
+        "M_LacquerWood": mats["MI_LacquerWood"],
+        "M_Brass": mats["MI_Brass"],
+        "M_GoldTrim": mats["MI_GoldTrim"],
+        "M_CrimsonFabric": mats["MI_CrimsonFabric"],
+        "M_Parchment": mats["MI_Parchment"],
+        "M_ManaCyan": mats["MI_ManaCyan"],
+        "M_TreeBark": mats["MI_Bark"],
+        "M_CypressFoliage": mats["MI_PineNeedles"],
+        "M_ForestGround": mats["MI_ForestGrass"],
+        "M_DirtPath": mats["MI_DirtPath"],
+        "M_ForestBark": mats["MI_Bark"],
+        "M_BirchBark": mats["MI_BirchBark"],
+        "M_PineNeedles": mats["MI_PineNeedles"],
+        "M_CrimsonFoliage": mats["MI_CrimsonFoliage"],
+        "M_GoldenFoliage": mats["MI_GoldenFoliage"],
+        "M_MossyRock": mats["MI_MossyRock"],
+        "M_CabinTimber": mats["MI_CabinTimber"],
+        "M_WroughtIron": mats["MI_WroughtIron"],
+        "M_EmberGlow": mats["MI_EmberGlow"],
+        "M_CabinCloth": mats["MI_CrimsonFabric"],
+    }
+
+    # Academy FBXs
+    acad_dir = PROJECT_ROOT / "Content/Environments/Academy/FBX"
+    for fbx in sorted(acad_dir.glob("*.fbx")):
+        sm = import_static_mesh(fbx, "/Game/Environments/Academy", fbx.stem, complex_collision=False)
+        _assign_mesh_materials(sm, slot_map)
+        if sm:
+            assets[fbx.stem] = sm
+
+    # Forest FBXs (complex-as-simple on SM_Forest_Terrain)
+    forest_dir = PROJECT_ROOT / "Content/Environments/Forest/FBX"
+    for fbx in sorted(forest_dir.glob("*.fbx")):
+        is_terrain = fbx.stem == "SM_Forest_Terrain"
+        sm = import_static_mesh(fbx, "/Game/Environments/Forest", fbx.stem, complex_collision=is_terrain)
+        _assign_mesh_materials(sm, slot_map)
+        if sm:
+            assets[fbx.stem] = sm
+
+    return assets
+
+
+# ==============================================================================
+# 3. LEVEL & ACTOR HELPERS
+# ==============================================================================
+
+def _rot(pitch: float = 0.0, yaw: float = 0.0, roll: float = 0.0) -> unreal.Rotator:
+    return unreal.Rotator(roll=roll, pitch=pitch, yaw=yaw)
+
+
+def _new_level(map_pkg: str) -> unreal.World:
+    return unreal.EditorLoadingAndSavingUtils.new_blank_map(False)
+
+
+def _save_level(map_pkg: str) -> None:
+    ues = unreal.get_editor_subsystem(unreal.UnrealEditorSubsystem)
+    world = ues.get_editor_world()
+    unreal.EditorLoadingAndSavingUtils.save_map(world, map_pkg)
+
+
+def _set_gamemode(world: unreal.World) -> None:
+    gm_cls = unreal.load_class(None, "/Script/CrimsonZero.CrimsonZeroGameMode")
+    if gm_cls is not None:
+        world.get_world_settings().set_editor_property("default_game_mode", gm_cls)
+
+
+def _spawn_sm(
+    mesh: unreal.StaticMesh | None,
+    loc: tuple[float, float, float],
+    rot: tuple[float, float, float] = (0.0, 0.0, 0.0),
+    scale: tuple[float, float, float] = (1.0, 1.0, 1.0),
+    mat_override: unreal.MaterialInterface | None = None,
+    label: str | None = None,
+) -> unreal.StaticMeshActor | None:
+    if mesh is None:
+        return None
+    actor = unreal.EditorLevelLibrary.spawn_actor_from_class(
+        unreal.StaticMeshActor,
+        unreal.Vector(*loc),
+        _rot(rot[0], rot[1], rot[2]),
+    )
+    actor.set_actor_scale3d(unreal.Vector(*scale))
+    smc = actor.static_mesh_component
+    smc.set_static_mesh(mesh)
+    if mat_override is not None:
+        for i in range(smc.get_num_materials()):
+            smc.set_material(i, mat_override)
+    if label:
+        actor.set_actor_label(label)
+    return actor
+
+
+def _spawn_box(
+    loc: tuple[float, float, float],
+    size_cm: tuple[float, float, float],
+    mat: unreal.MaterialInterface | None = None,
+    rot: tuple[float, float, float] = (0.0, 0.0, 0.0),
+    label: str | None = None,
+) -> unreal.StaticMeshActor | None:
+    cube = EAL.load_asset("/Engine/BasicShapes/Cube")
+    scale = (size_cm[0] / 100.0, size_cm[1] / 100.0, size_cm[2] / 100.0)
+    return _spawn_sm(cube, loc, rot, scale, mat_override=mat, label=label)
+
+
+def _spawn_point_light(
+    loc: tuple[float, float, float],
+    color: tuple[float, float, float],
+    intensity: float = 3500.0,
+    radius: float = 900.0,
+    label: str | None = None,
+) -> unreal.PointLight:
+    pl = unreal.EditorLevelLibrary.spawn_actor_from_class(
+        unreal.PointLight, unreal.Vector(*loc), _rot()
+    )
+    plc = pl.point_light_component
+    plc.set_editor_property("mobility", unreal.ComponentMobility.MOVABLE)
+    plc.set_editor_property("intensity_units", unreal.LightUnits.LUMENS)
+    plc.set_editor_property("intensity", intensity)
+    plc.set_editor_property("attenuation_radius", radius)
+    plc.set_editor_property("light_color", unreal.Color(int(color[0] * 255), int(color[1] * 255), int(color[2] * 255), 255))
+    if label:
+        pl.set_actor_label(label)
+    return pl
+
+
+def _spawn_atmosphere(
+    sun_pitch: float = -24.0,
+    sun_yaw: float = 125.0,
+    sun_color: tuple[float, float, float] = (1.0, 0.894, 0.722),
+    sun_intensity: float = 6.5,
+) -> None:
+    dl = unreal.EditorLevelLibrary.spawn_actor_from_class(
+        unreal.DirectionalLight, unreal.Vector(0, 0, 2000), _rot(pitch=sun_pitch, yaw=sun_yaw, roll=0.0)
+    )
+    dlc = dl.light_component
+    dlc.set_editor_property("mobility", unreal.ComponentMobility.MOVABLE)
+    dlc.set_editor_property("intensity", sun_intensity)
+    dlc.set_editor_property("light_color", unreal.Color(int(sun_color[0] * 255), int(sun_color[1] * 255), int(sun_color[2] * 255), 255))
+    dlc.set_editor_property("cast_shadows", True)
+    dlc.set_editor_property("atmosphere_sun_light", True)
+    for prop in ("enable_light_shaft_bloom", "enable_light_shaft_occlusion"):
+        try:
+            dlc.set_editor_property(prop, True)
+        except Exception:
+            pass
+
+    unreal.EditorLevelLibrary.spawn_actor_from_class(unreal.SkyAtmosphere, unreal.Vector(0, 0, 0))
+    sl = unreal.EditorLevelLibrary.spawn_actor_from_class(unreal.SkyLight, unreal.Vector(0, 0, 1500))
+    slc = sl.light_component
+    slc.set_editor_property("mobility", unreal.ComponentMobility.MOVABLE)
+    slc.set_editor_property("real_time_capture", True)
+    slc.set_editor_property("intensity", 1.2)
+    if hasattr(slc, "recapture_sky"):
+        slc.recapture_sky()
+
+    unreal.EditorLevelLibrary.spawn_actor_from_class(unreal.VolumetricCloud, unreal.Vector(0, 0, 0))
+
+    fog = unreal.EditorLevelLibrary.spawn_actor_from_class(unreal.ExponentialHeightFog, unreal.Vector(0, 0, 0))
+    fogc = fog.component
+    fogc.set_editor_property("fog_density", 0.006)
+    for prop, val in (
+        ("enable_volumetric_fog", True),
+        ("volumetric_fog", True),
+        ("fog_inscattering_luminance", unreal.LinearColor(0.45, 0.55, 0.72, 1.0)),
+    ):
+        try:
+            fogc.set_editor_property(prop, val)
+        except Exception:
+            pass
+
+    ppv = unreal.EditorLevelLibrary.spawn_actor_from_class(unreal.PostProcessVolume, unreal.Vector(0, 0, 0))
+    ppv.set_editor_property("unbound", True)
+    try:
+        pps = ppv.get_editor_property("settings")
+        pps.set_editor_property("override_auto_exposure_bias", True)
+        pps.set_editor_property("auto_exposure_bias", 0.0)
+        pps.set_editor_property("override_bloom_intensity", True)
+        pps.set_editor_property("bloom_intensity", 0.35)
+        ppv.set_editor_property("settings", pps)
+    except Exception:
+        pass
+
+
+def _spawn_door_portal(
+    loc: tuple[float, float, float],
+    rot: tuple[float, float, float],
+    frame_mesh: unreal.StaticMesh | None,
+    leaf_mesh: unreal.StaticMesh | None,
+    prompt_text: str,
+    zone_banner: str,
+    music_hint: str,
+) -> None:
+    door_cls = unreal.load_class(None, "/Script/CrimsonZero.CrimsonDoorPortalActor")
+    if door_cls is None:
+        unreal.log_warning("[Wave1B] ACrimsonDoorPortalActor not compiled yet; skipping door spawn.")
+        return
+    door = unreal.EditorLevelLibrary.spawn_actor_from_class(
+        door_cls, unreal.Vector(*loc), _rot(rot[0], rot[1], rot[2])
+    )
+    door.set_editor_property("PromptText", prompt_text)
+    door.set_editor_property("ExteriorZoneBanner", zone_banner)
+    door.set_editor_property("ExteriorMusicTrackHint", music_hint)
+    if frame_mesh:
+        door.get_editor_property("DoorFrameMesh").set_static_mesh(frame_mesh)
+    if leaf_mesh:
+        door.get_editor_property("DoorLeafMesh").set_static_mesh(leaf_mesh)
+
+
+# ==============================================================================
+# 4. BUILD THE 3 PLAYABLE MAPS
+# ==============================================================================
+
+def build_title_screen_map(assets: dict[str, unreal.Object], mats: dict[str, unreal.MaterialInterface]) -> None:
+    map_pkg = "/Game/Maps/L_TitleScreen"
+    world = _new_level(map_pkg)
+    _set_gamemode(world)
+    _spawn_atmosphere(sun_pitch=-24.0, sun_yaw=125.0, sun_color=(1.0, 0.894, 0.722), sun_intensity=6.5)
+
+    # Foreground diorama stone terrace
+    _spawn_box((320, 40, -25), (1800, 2600, 50), mats["MI_DarkSlate"], label="TitleTerrace")
+
+    # Academy spires & mana sky-strings rising behind Zero (center-left of diorama)
+    _spawn_sm(assets.get("SM_Academy_Spire"), (1600, -450, -200), scale=(1.1, 1.1, 1.2))
+    _spawn_sm(assets.get("SM_Academy_Spire"), (2300, 120, -200), scale=(1.0, 1.0, 1.0))
+    _spawn_sm(assets.get("SM_Gothic_Archway"), (750, -260, 0), rot=(0, 18, 0))
+    _spawn_sm(assets.get("SM_Mana_SkyString"), (1400, -200, 1150), rot=(0, 20, 0), mat_override=mats["MI_ManaCyan"])
+    _spawn_sm(assets.get("SM_Mana_SkyString"), (1800, -100, 1450), rot=(0, -15, 0), mat_override=mats["MI_ManaViolet"])
+    _spawn_sm(assets.get("SM_Courtyard_Tree"), (520, -240, 0))
+
+    # Golden-crimson forest & campfire lantern behind Aria (right of diorama)
+    _spawn_sm(assets.get("SM_Tree_CrimsonOak"), (880, 520, 0))
+    _spawn_sm(assets.get("SM_Tree_CrimsonOak"), (1250, 820, 0), scale=(1.2, 1.2, 1.2))
+    _spawn_sm(assets.get("SM_Tree_Pine"), (1350, 420, 0))
+    _spawn_sm(assets.get("SM_Tree_Birch"), (920, 340, 0))
+    _spawn_sm(assets.get("SM_Mossy_Boulder"), (620, 380, 0))
+    _spawn_sm(assets.get("SM_Cabin_Campfire"), (470, 290, 0))
+    _spawn_point_light((470, 290, 90), (1.0, 0.48, 0.14), intensity=1100.0, radius=1100.0, label="TitleCampfireLight")
+
+    # Heroic Key + Rim Lights for Zero & Aria (in Lumens)
+    _spawn_point_light((10, 130, 220), (1.0, 0.90, 0.74), intensity=950.0, radius=1000.0, label="TitleHeroKeyLight")
+    _spawn_point_light((420, -40, 200), (0.18, 0.85, 1.0), intensity=650.0, radius=850.0, label="TitleZeroCyanRim")
+    _spawn_point_light((420, 280, 200), (1.0, 0.22, 0.18), intensity=650.0, radius=850.0, label="TitleAriaCrimsonRim")
+
+    # Foreground heroes: Zero (with Bo Staff) & Aria (with Crimson Sword) upright facing camera
+    for name, sk_key, anim_key, hair_key, weap_key, loc, yaw in (
+        ("TitleHero_Zero", "SK_Zero", "Anim_Zero_Walk", "SM_Zero_Hair_ShortFlow", "SM_Zero_BoStaff", (200, 45, 0), -155.0),
+        ("TitleHero_Aria", "SK_Aria", "Anim_Aria_Walk", "SM_Aria_Hair_LongSilk", "SM_Crimson_Sword_Standard", (230, 155, 0), -170.0),
+    ):
+        sk = assets.get(sk_key)
+        if sk:
+            actor = unreal.EditorLevelLibrary.spawn_actor_from_class(
+                unreal.SkeletalMeshActor, unreal.Vector(*loc), _rot(pitch=0.0, yaw=yaw, roll=0.0)
+            )
+            actor.set_actor_label(name)
+            smc = actor.skeletal_mesh_component
+            smc.set_skeletal_mesh_asset(sk)
+            anim = assets.get(anim_key)
+            if anim:
+                smc.set_animation_mode(unreal.AnimationMode.ANIMATION_SINGLE_NODE)
+                smc.set_animation(anim)
+            hair_sm = assets.get(hair_key)
+            if hair_sm:
+                _spawn_sm(hair_sm, (loc[0], loc[1], 145.0 if "Aria" in name else 155.0), rot=(0, yaw, 0), label=f"{name}_Hair")
+            weap_sm = assets.get(weap_key)
+            if weap_sm:
+                _spawn_sm(weap_sm, (loc[0] - 25.0, loc[1] + 28.0, 0.0), rot=(0, yaw, 12.0), label=f"{name}_Weapon")
+
+    # TitleCamera (leaves left 35% open for Title UI)
+    cam = unreal.EditorLevelLibrary.spawn_actor_from_class(
+        unreal.CameraActor, unreal.Vector(-340, 20, 155), _rot(pitch=-6.0, yaw=12.0, roll=0.0)
+    )
+    cam.set_actor_label("TitleCamera")
+
+    _save_level(map_pkg)
+
+
+def build_zero_academy_map(assets: dict[str, unreal.Object], mats: dict[str, unreal.MaterialInterface]) -> None:
+    map_pkg = "/Game/Maps/L_Zero_Academy"
+    world = _new_level(map_pkg)
+    _set_gamemode(world)
+    _spawn_atmosphere(sun_pitch=-24.0, sun_yaw=125.0, sun_color=(1.0, 0.894, 0.722), sun_intensity=6.5)
+
+    # --- Zero's Room 9 (800cm x 700cm x 400cm, oriented along +Y) ---
+    _spawn_box((0, 0, -10), (800, 700, 20), mats["MI_OakFloor"], label="Room9_Floor")
+    # South wall (-Y) with Gothic arched window framing exterior
+    _spawn_box((-235, -350, 200), (330, 30, 400), mats["MI_InteriorWall_Limestone"], label="Room9_WallSouth_L")
+    _spawn_box((235, -350, 200), (330, 30, 400), mats["MI_InteriorWall_Limestone"], label="Room9_WallSouth_R")
+    _spawn_sm(assets.get("SM_Gothic_Archway"), (0, -350, 0), rot=(0, 0, 0), scale=(0.55, 0.55, 0.78), label="Room9_WindowArch")
+    # West & East side walls
+    _spawn_box((-400, 0, 200), (30, 700, 400), mats["MI_InteriorWall_Limestone"], label="Room9_WallWest")
+    _spawn_box((400, 0, 200), (30, 700, 400), mats["MI_InteriorWall_Limestone"], label="Room9_WallEast")
+    # North wall (+Y) with 160cm doorway gap at (0, 350, 0) for ACrimsonDoorPortalActor
+    _spawn_box((-240, 350, 200), (320, 30, 400), mats["MI_InteriorWall_Limestone"], label="Room9_WallNorth_L")
+    _spawn_box((240, 350, 200), (320, 30, 400), mats["MI_InteriorWall_Limestone"], label="Room9_WallNorth_R")
+    _spawn_box((0, 350, 330), (160, 30, 140), mats["MI_InteriorWall_Limestone"], label="Room9_WallNorth_Top")
+    # Ceiling (dither cutaway)
+    _spawn_box((0, 0, 405), (820, 720, 24), mats["MI_InteriorRoof_DarkSlate"], label="Room9_Ceiling")
+
+    # Room 9 Furniture & Warm Movable Lighting (Lumens)
+    _spawn_box((0, 0, 1), (320, 240, 2), mats["MI_CrimsonFabric"], label="Room9_Rug")
+    _spawn_sm(assets.get("SM_Room_Bed"), (-240, -180, 0), rot=(0, 90, 0))
+    _spawn_sm(assets.get("SM_Room_Desk"), (240, -180, 0), rot=(0, -90, 0))
+    _spawn_point_light((240, -180, 130), (0.25, 0.88, 1.0), intensity=450.0, radius=650.0, label="DeskManaLamp")
+    _spawn_point_light((0, 0, 320), (1.0, 0.82, 0.60), intensity=900.0, radius=950.0, label="Room9_MainWarmLight")
+    _spawn_sm(assets.get("SM_Room_Bookshelf"), (-355, 110, 0), rot=(0, 90, 0))
+    _spawn_sm(assets.get("SM_Room_Wardrobe"), (345, 110, 0), rot=(0, -90, 0))
+    _spawn_sm(assets.get("SM_Academy_Banner"), (-375, 240, 120), rot=(0, 90, 0))
+    _spawn_sm(assets.get("SM_Academy_Banner"), (375, 240, 120), rot=(0, -90, 0))
+    _spawn_sm(assets.get("SM_Zero_BoStaff"), (115, 295, 0), rot=(0, 0, 12))
+
+    for sx in (-210, 210):
+        _spawn_sm(assets.get("SM_Wall_Sconce"), (sx, 325, 210), rot=(0, 180, 0))
+        _spawn_point_light((sx, 290, 230), (1.0, 0.82, 0.60), intensity=450.0, radius=600.0)
+
+    # PlayerStart inside Room 9 facing +Y toward door
+    unreal.EditorLevelLibrary.spawn_actor_from_class(
+        unreal.PlayerStart, unreal.Vector(0, -30, 95), _rot(pitch=0.0, yaw=90.0, roll=0.0)
+    )
+
+    # Door Portal to Exterior (+Y)
+    _spawn_door_portal(
+        (0, 350, 0),
+        (0, 0, 0),
+        assets.get("SM_Door_Frame"),
+        assets.get("SM_Door_Leaf_Oak"),
+        "Open Door to Lumeris Courtyard",
+        "Lumeris Academy — Grand Courtyard",
+        "/Game/Audio/Music/Exploration/MUS_Exploration_96BPM_Am_Base",
+    )
+
+    # --- Stone Terrace, Stairs & 160m x 160m Grand Courtyard along +Y ---
+    _spawn_box((0, 950, -25), (1400, 1200, 50), mats["MI_Limestone"], label="Academy_Terrace")
+    for s in range(6):
+        _spawn_box((0, 1600 + s * 90, -45 - s * 30), (900, 100, 40), mats["MI_Limestone"], label=f"Terrace_Step_{s}")
+
+    # 160m x 160m Courtyard floor centered at (0, 9800, -220)
+    _spawn_box((0, 9800, -245), (16000, 16000, 50), mats["MI_DarkSlate"], label="Courtyard_Floor")
+    _spawn_sm(assets.get("SM_Rank_Crystal_Monument"), (0, 4600, -220), scale=(1.5, 1.5, 1.5), label="RankCrystalMonument")
+    _spawn_point_light((0, 4600, 450), (0.15, 0.85, 1.0), intensity=2500.0, radius=3200.0)
+
+    # 8 Academy Spires + Bridges + Mana Sky-Strings
+    spire_coords = [
+        (-4200, 3600), (4200, 3600), (-5500, 7600), (5500, 7600),
+        (-5500, 11800), (5500, 11800), (-3800, 15200), (3800, 15200),
+    ]
+    for sx, sy in spire_coords:
+        _spawn_sm(assets.get("SM_Academy_Spire"), (sx, sy, -220), scale=(1.2, 1.2, 1.2))
+        _spawn_sm(assets.get("SM_Mana_SkyString"), (sx * 0.5, sy, 2200), rot=(0, 0, 0), scale=(2.5, 1.5, 1.5), mat_override=mats["MI_ManaCyan"])
+    for sy in (3600, 7600, 11800, 15200):
+        _spawn_sm(assets.get("SM_Mana_SkyString"), (0, sy, 2600), rot=(0, 0, 0), scale=(3.6, 1.5, 1.5), mat_override=mats["MI_ManaViolet"])
+
+    # Colonnades & Courtyard Trees
+    for cy in range(3000, 14500, 1800):
+        _spawn_sm(assets.get("SM_Gothic_Archway"), (-2600, cy, -220), rot=(0, 90, 0))
+        _spawn_sm(assets.get("SM_Gothic_Archway"), (2600, cy, -220), rot=(0, 90, 0))
+        _spawn_sm(assets.get("SM_Courtyard_Tree"), (-1800, cy, -220))
+        _spawn_sm(assets.get("SM_Courtyard_Tree"), (1800, cy, -220))
+
+    _save_level(map_pkg)
+
+
+def build_aria_forest_map(assets: dict[str, unreal.Object], mats: dict[str, unreal.MaterialInterface]) -> None:
+    map_pkg = "/Game/Maps/L_Aria_Forest"
+    world = _new_level(map_pkg)
+    _set_gamemode(world)
+    _spawn_atmosphere(sun_pitch=-24.0, sun_yaw=55.0, sun_color=(1.0, 0.894, 0.722), sun_intensity=6.5)
+
+    # 600m x 600m Valley Terrain
+    _spawn_sm(assets.get("SM_Forest_Terrain"), (0, 0, 0), label="CrimsonForest_Terrain")
+    # Stream water along X ~ 2800cm
+    _spawn_box((2800, 0, -110), (1400, 56000, 20), mats["M_CZ_Water"], label="Forest_StreamWater")
+
+    # --- Aria's Woodland Cabin at (0, 0, 0) (750cm x 650cm x 380cm, oriented along +Y) ---
+    _spawn_box((0, 0, -10), (750, 650, 20), mats["MI_CabinTimber"], label="Cabin_Floor")
+    _spawn_box((0, -325, 190), (750, 28, 380), mats["MI_InteriorWall_Timber"], label="Cabin_WallSouth")
+    _spawn_box((-375, 0, 190), (28, 650, 380), mats["MI_InteriorWall_Timber"], label="Cabin_WallWest")
+    _spawn_box((375, 0, 190), (28, 650, 380), mats["MI_InteriorWall_Timber"], label="Cabin_WallEast")
+    # North wall (+Y) with 170cm doorway gap at (0, 325, 0)
+    _spawn_box((-230, 325, 190), (290, 28, 380), mats["MI_InteriorWall_Timber"], label="Cabin_WallNorth_L")
+    _spawn_box((230, 325, 190), (290, 28, 380), mats["MI_InteriorWall_Timber"], label="Cabin_WallNorth_R")
+    _spawn_box((0, 325, 315), (170, 28, 130), mats["MI_InteriorWall_Timber"], label="Cabin_WallNorth_Top")
+    # Pitched dither roof (roll=-20 / roll=+20)
+    _spawn_box((0, -185, 430), (780, 420, 22), mats["MI_InteriorRoof_Timber"], rot=(0, 0, -20.0), label="Cabin_Roof_W")
+    _spawn_box((0, 185, 430), (780, 420, 22), mats["MI_InteriorRoof_Timber"], rot=(0, 0, 20.0), label="Cabin_Roof_E")
+
+    # Cabin Interior Props & Warm Movable Lights (Lumens)
+    _spawn_sm(assets.get("SM_Cabin_Cot"), (-210, -180, 0), rot=(0, 90, 0))
+    _spawn_sm(assets.get("SM_Cabin_Table"), (150, 90, 0), rot=(0, 20, 0))
+    _spawn_point_light((150, 90, 120), (1.0, 0.72, 0.40), intensity=550.0, radius=750.0, label="CabinLanternLight")
+    _spawn_point_light((0, 0, 300), (1.0, 0.82, 0.60), intensity=850.0, radius=900.0, label="CabinMainWarmLight")
+    _spawn_sm(assets.get("SM_Cabin_Crate"), (250, -210, 0))
+    _spawn_sm(assets.get("SM_Cabin_Crate"), (160, -225, 0), rot=(0, 25, 0))
+    _spawn_sm(assets.get("SM_Cabin_WeaponRack"), (0, -270, 0), rot=(0, 0, 0))
+    _spawn_sm(assets.get("SM_Crimson_Sword_Standard"), (-35, -255, 65), rot=(0, 0, 0))
+    _spawn_sm(assets.get("SM_Crimson_Sword_Awakened"), (35, -255, 65), rot=(0, 0, 0))
+    _spawn_sm(assets.get("SM_Crimson_Amulet"), (135, 80, 82))
+
+    # PlayerStart inside cabin facing +Y toward door
+    unreal.EditorLevelLibrary.spawn_actor_from_class(
+        unreal.PlayerStart, unreal.Vector(0, -30, 95), _rot(pitch=0.0, yaw=90.0, roll=0.0)
+    )
+
+    # Door Portal onto Cabin Porch (+Y)
+    _spawn_door_portal(
+        (0, 325, 0),
+        (0, 0, 0),
+        assets.get("SM_Door_Frame"),
+        assets.get("SM_Cabin_Door_Timber"),
+        "Open Door to Crimson Forest",
+        "Crimson Forest — Ember Clearing",
+        "/Game/Audio/Music/Tension/MUS_Forest_104BPM_Em_Base",
+    )
+
+    # Porch & Campfire outside (+Y)
+    _spawn_box((0, 500, -10), (420, 350, 20), mats["MI_CabinTimber"], label="Cabin_Porch")
+    _spawn_sm(assets.get("SM_Cabin_Campfire"), (220, 880, 0), label="Cabin_Campfire")
+    _spawn_point_light((220, 880, 90), (1.0, 0.42, 0.10), intensity=1400.0, radius=1300.0, label="CampfireLight")
+
+    # Ancient Ruin Arches along forest path
+    _spawn_sm(assets.get("SM_Ancient_Ruin_Arch"), (-800, 2200, 0), rot=(0, 25, 0))
+    _spawn_sm(assets.get("SM_Ancient_Ruin_Arch"), (1400, 4800, 80), rot=(0, -20, 0))
+    _spawn_sm(assets.get("SM_Ancient_Ruin_Arch"), (-2600, 3200, 40), rot=(0, 55, 0))
+
+    # Forest Scatter (360+ trees + 70 ferns + 36 boulders) outside r > 1800cm clearing
+    rng = random.Random(1337)
+
+    def add_scatter(mesh_key: str, count: int, min_r: float, max_r: float, min_s: float, max_s: float):
+        sm = assets.get(mesh_key)
+        if sm is None:
+            return
+        for _ in range(count):
+            ang = rng.uniform(0.0, math.tau)
+            dist = rng.uniform(min_r, max_r)
+            x = math.cos(ang) * dist
+            y = math.sin(ang) * dist
+            clearing = max(0.0, min(1.0, (dist - 1800.0) / 2600.0))
+            xm, ym = x * 0.01, y * 0.01
+            z_m = (math.sin(xm * 0.025) * math.cos(ym * 0.022) * 3.8 + math.sin(xm * 0.06 + 1.2) * math.sin(ym * 0.055) * 1.4) * clearing
+            z_m += max(0.0, (dist * 0.01 - 170.0) / 130.0) ** 1.7 * 44.0
+            s = rng.uniform(min_s, max_s)
+            _spawn_sm(
+                sm,
+                (x, y, z_m * 100.0 - 25.0),
+                rot=(0, 0, rng.uniform(0.0, 360.0)),
+                scale=(s, s, s * rng.uniform(0.9, 1.15)),
+            )
+
+    add_scatter("SM_Tree_Pine", 150, 2100.0, 22000.0, 0.85, 1.45)
+    add_scatter("SM_Tree_CrimsonOak", 130, 2000.0, 20000.0, 0.85, 1.35)
+    add_scatter("SM_Tree_Birch", 90, 1900.0, 18000.0, 0.85, 1.25)
+    add_scatter("SM_Fern_Cluster", 70, 1500.0, 12000.0, 0.8, 1.5)
+    add_scatter("SM_Mossy_Boulder", 36, 1700.0, 16000.0, 0.7, 1.8)
+
+    _save_level(map_pkg)
+
+
+def main() -> None:
+    unreal.log("[Wave1B] Building Crimson Zero PBR Materials...")
+    mats = build_materials()
+
+    unreal.log("[Wave1B] Importing Characters, Hair, Weapons, Audio & Environment Kits...")
+    assets = import_all_assets(mats)
+
+    unreal.log("[Wave1B] Building /Game/Maps/L_TitleScreen...")
+    build_title_screen_map(assets, mats)
+
+    unreal.log("[Wave1B] Building /Game/Maps/L_Zero_Academy...")
+    build_zero_academy_map(assets, mats)
+
+    unreal.log("[Wave1B] Building /Game/Maps/L_Aria_Forest...")
+    build_aria_forest_map(assets, mats)
+
+    unreal.log("[Wave1B] All 3 playable worlds built & saved!")
+
+
+if __name__ == "__main__":
+    main()

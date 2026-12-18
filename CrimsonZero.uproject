@@ -2,7 +2,7 @@
 	"FileVersion": 3,
 	"EngineAssociation": "5.8",
 	"Category": "Games",
-	"Description": "Crimson Zero — Unified Unreal Engine 5.8 rhythm-action RPG merging Zero: Rank None, Crimson Sword, Post City Aura rhythm combat, GPU HairPhysics, Quartz+MetaSounds adaptive audio, and DitherOcclusion.",
+	"Description": "Crimson Zero \u2014 Unified Unreal Engine 5.8 rhythm-action RPG merging Zero: Rank None, Crimson Sword, Post City Aura rhythm combat, GPU HairPhysics, Quartz+MetaSounds adaptive audio, and DitherOcclusion.",
 	"Modules": [
 		{
 			"Name": "CrimsonZero",

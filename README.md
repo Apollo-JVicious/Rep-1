@@ -2,6 +2,29 @@
 
 Unified Unreal Engine 5.8 (`UE_5.8`) repository for **Crimson Zero**, combining modular rhythm hack-and-slash combat, custom GPU PBD/electrostatic hair physics, Quartz + MetaSounds adaptive music, and camera dither occlusion.
 
+## Play Now (UE 5.8 Standalone / PIE)
+1. **Launch directly from Windows Explorer or PowerShell:**
+   ```powershell
+   .\Launch_CrimsonZero_UE5.bat
+   ```
+   This opens `/Game/Maps/L_TitleScreen` in standalone mode (`1920x1080` windowed).
+2. **Playable Worlds:**
+   - **Title Screen (`/Game/Maps/L_TitleScreen`):** Twilight-gold diorama featuring Zero & Aria, Slate Title UI, and `MUS_Title_96BPM_Am_Main`. Press `1` (or click **Play Zero**) or `2` (or click **Play Aria**).
+   - **Zero's Room 9 → Lumeris Academy (`/Game/Maps/L_Zero_Academy`):** Start inside Zero's vaulted Room 9 with sconces, banners, and Bo Staff; walk to the oak door and press `E` to swing it open onto the grand terrace overlooking the 160m × 160m courtyard, Rank Crystal Monument, 8 spires, and mana sky-strings.
+   - **Aria's Woodland Cabin → Crimson Forest (`/Game/Maps/L_Aria_Forest`):** Start inside Aria's timber cabin with her Crimson Sword, weapon rack, map table, and lantern; press `E` at the cabin door to step onto the campfire porch and explore the 600m × 600m golden-hour Crimson Forest valley.
+3. **Controls:**
+   - **Move:** `W A S D` / Arrow Keys
+   - **Camera:** Mouse
+   - **Sprint:** `Left Shift`
+   - **Jump:** `Space`
+   - **Beat Attack:** `Left Mouse Button`
+   - **Open Door / Interact:** `E`
+   - **Switch World (Academy ↔ Forest):** `Tab`
+   - **Return to Title Screen:** `F9` or `BackSpace`
+   - **Quick-Start (on Title Screen):** `1` (Zero / Academy) or `2` (Aria / Forest)
+4. **Custom Music Tracks (`Content/Audio/CustomDropIn/`):**
+   - Drop `.wav` or `.mp3` files into [`Content/Audio/CustomDropIn/`](Content/Audio/CustomDropIn/README.md), convert to 48 kHz / 16-bit stereo PCM `.wav` using the `MUS_<State>_<BPM>BPM_<Key>_<StemRole>.wav` naming convention, validate with `py Tools/flow_music_sync.py --validate-only`, and import via `Tools/import_local_music.py` (keep uncompressed 24-bit/96 kHz masters in `AudioMasters_Local/`, which is gitignored).
+
 ## Target Workstation & Engine
 - **Engine:** Unreal Engine `5.8` (`UE_5.8`, DX12, Lumen, Virtual Shadow Maps, TSR)
 - **Target Hardware:** Windows 11, AMD Ryzen 7 9800X3D, AMD Radeon RX 7800 XT (16GB VRAM)

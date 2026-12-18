@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Any
 
 MUSIC_WAV_RE = re.compile(
-    r"^MUS_(Exploration|Tension|Combat|Boss|Stingers)_\d+BPM_[A-Za-z0-9#]+_[A-Za-z0-9]+\.wav$"
+    r"^MUS_(Title|Exploration|Tension|Forest|Combat|Boss|Stingers)_\d+BPM_[A-Za-z0-9#]+_[A-Za-z0-9]+\.wav$"
 )
 SFX_WAV_RE = re.compile(r"^SFX_[A-Za-z0-9]+_[A-Za-z0-9]+_[A-Za-z0-9]+\.wav$")
 
