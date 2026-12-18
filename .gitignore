@@ -42,3 +42,7 @@ Desktop.ini
 
 # Uncompressed Flow Music master exports (kept locally off-repo to protect Git LFS limits)
 AudioMasters_Local/
+
+# Blender backup files
+*.blend1
+*.blend2

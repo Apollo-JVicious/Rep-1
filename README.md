@@ -13,7 +13,8 @@ Unified Unreal Engine 5.8 (`UE_5.8`) repository for **Crimson Zero**, combining 
    - *Desktop development with C++*
    - *Game development with C++*
    - Windows 10/11 SDK
-   > **Note:** C++ compilation of the 4 modular plugins (`CrimsonZeroCore`, `HairPhysics`, `AdaptiveMusic`, `DitherOcclusion`) requires MSVC/Visual Studio 2022 installed on Windows.
+   - **.NET Framework 4.8.1 Developer Pack** (required by UE 5.8 `Build.bat` / UBT)
+   > **Note:** C++ compilation of the 4 modular plugins (`CrimsonZeroCore`, `HairPhysics`, `AdaptiveMusic`, `DitherOcclusion`) requires MSVC/Visual Studio 2022 + .NET Framework 4.8.1 Developer Pack installed on Windows.
 
 ## Modular Plugin Architecture
 - `Plugins/CrimsonZeroCore` — Quantized rhythm combat (`D→SSS` Style Rank), 4-band frequency counterplay, weapon cycling, `0.5s` Telegraph Sight cues, and Rift room state loop.
@@ -22,9 +23,9 @@ Unified Unreal Engine 5.8 (`UE_5.8`) repository for **Crimson Zero**, combining 
 - `Plugins/DitherOcclusion` — Camera-to-target sweep component (`UDitherOcclusionComponent`) + `MPC_DitherOcclusion` / `MF_CrimsonDitherOcclusion` (`DitherTemporalAA`).
 
 ## Setup & Build (Windows PowerShell)
-1. **Generate Visual Studio project files & compile Editor target:**
+1. **Compile Editor target via UE 5.8 `Build.bat`:**
    ```powershell
-   & "C:\Program Files\Epic Games\UE_5.8\Engine\Binaries\DotNET\UnrealBuildTool\UnrealBuildTool.exe" `
+   & "C:\Program Files\Epic Games\UE_5.8\Engine\Build\BatchFiles\Build.bat" `
      CrimsonZeroEditor Win64 Development `
      -Project="$PWD\CrimsonZero.uproject" -WaitMutex -FromMsBuild
    ```
@@ -50,6 +51,15 @@ Unified Unreal Engine 5.8 (`UE_5.8`) repository for **Crimson Zero**, combining 
    & "C:\Program Files\Epic Games\UE_5.8\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" `
      "$PWD\CrimsonZero.uproject" -ExecutePythonScript="$PWD\Tools\flow_music_sync.py" -unattended -nop4
    ```
+
+## Characters, Turnaround Sheets & StrandFluid Grooms
+- **Meshy 7.5 UE5 Mannequin Rigs:**
+  - `Content/Characters/Aria/Meshy_Aria_Rigged/Aria_UE5_Rigged.fbx` (+ `Walking`/`Running` FBX anims, `Aria_UE5_StrandFluid.blend`)
+  - `Content/Characters/Zero/Meshy_Zero_Rigged/Zero_UE5_Rigged.fbx` (+ `Walking`/`Running` FBX anims, `Zero_UE5_StrandFluid.blend`)
+- **Turnaround Reference Sheets:** `ReferenceSheets/Meshy_Aria/` and `ReferenceSheets/Meshy_Zero/` (`front`/`back`/`side` PNGs)
+- **UE 5.8 Alembic Grooms & Head-Socket Calibration:**
+  - `Content/Grooms/long_silk/Aria_LongSilk_Groom.abc` + `aria_head_socket.json` (paired with `groom.hairbin` / `groom.manifest.json`)
+  - `Content/Grooms/short_flow/Zero_ShortFlow_Groom.abc` + `zero_head_socket.json` (paired with `groom.hairbin` / `groom.manifest.json`)
 
 ## Milestone Roadmap
 - **M0 — Repo Bootstrap (Current):** Modular `.uproject` + 4 plugins, `.gitignore`/`.gitattributes` (LFS), `PROJECT_BIBLE.md`, Flow Music pipeline, UE 5.8 bootstrap scripts.

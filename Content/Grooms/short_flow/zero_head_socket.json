@@ -1,0 +1,24 @@
+{
+  "character": "Zero",
+  "groom": "short_flow",
+  "head_socket_bone": "head",
+  "local_offset_cm": [
+    -153.212,
+    -21.414,
+    8.606
+  ],
+  "local_rotation_deg": [
+    0.0,
+    93.053,
+    6.683
+  ],
+  "uniform_scale": 1.1389,
+  "skull_measured_m": {
+    "cx": -0.0007,
+    "cy": -0.0078,
+    "skull_w": 0.1816,
+    "crown_z": 1.8225,
+    "depth_y": 0.199
+  },
+  "alembic_path": "Content/Grooms/short_flow/Zero_ShortFlow_Groom.abc"
+}

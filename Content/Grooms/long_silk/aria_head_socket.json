@@ -1,0 +1,24 @@
+{
+  "character": "Aria",
+  "groom": "long_silk",
+  "head_socket_bone": "head",
+  "local_offset_cm": [
+    -9.404,
+    8.232,
+    0.554
+  ],
+  "local_rotation_deg": [
+    -0.0,
+    91.562,
+    1.57
+  ],
+  "uniform_scale": 1.358,
+  "skull_measured_m": {
+    "cx": 0.0003,
+    "cy": -0.0706,
+    "skull_w": 0.2307,
+    "crown_z": 1.6201,
+    "depth_y": 0.2432
+  },
+  "alembic_path": "Content/Grooms/long_silk/Aria_LongSilk_Groom.abc"
+}

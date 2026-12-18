@@ -39,10 +39,13 @@
 - **Binary Format (`.hairbin` v1)**: Magic `0x52494148` (`'HAIR'`), Version `1`, byte length `32 + G*K*16 + G*8 + S*8 + S*16 + S*K*16` (`FHairBinLoader` + `Tools/import_strandfluid_groom.py`).
 - **Coordinate Conversion**: Three.js Y-up meters → UE5 Z-up centimeters (`UE.X = +Z * 100`, `UE.Y = +X * 100`, `UE.Z = +Y * 100`, lengths/radii `* 100`).
 - **7-Primitive Body Colliders (`female` / `male`)**: 4 ellipsoids (`cranium`, `upper_face`, `jaw_chin`, `upper_torso`) + 3 capsules (`neck`, `shoulder_left`, `shoulder_right`) + 4 LOD tiers (`ultra`, `high`, `medium`, `low`).
-- **Compiled Grooms → Character Mapping** *(staged from `hair-fluid-engine/public/assets/grooms/` in Stage 3; interactive preview via `open_strandfluid`)*:
-  - `long_silk` (416 guides, 24,576 strands, 24 segs, 9.72 MB) → **Aria / Seo Hwarin / Lumi**
-  - `short_flow` (300 guides, 14,336 strands, 24 segs, 5.69 MB) → **Zero**
+- **Compiled Grooms → Character Mapping** *(interactive preview via `open_strandfluid`)*:
+  - `long_silk` (416 guides, 24,576 strands, 24 segs, 9.72 MB) → **Aria / Seo Hwarin / Lumi** (`Content/Grooms/long_silk/Aria_LongSilk_Groom.abc` + `aria_head_socket.json`)
+  - `short_flow` (300 guides, 14,336 strands, 24 segs, 5.69 MB) → **Zero** (`Content/Grooms/short_flow/Zero_ShortFlow_Groom.abc` + `zero_head_socket.json`)
   - `wavy_flow` (360 guides, 18,432 strands, 24 segs, 7.31 MB) & `bob_cut` (352 guides, 20,480 strands, 24 segs, 8.10 MB) → **Character variants**
+- **Meshy 7.5 UE5 Mannequin Rigs & Turnaround Sheets**:
+  - **Aria**: `Content/Characters/Aria/Meshy_Aria_Rigged/Aria_UE5_Rigged.fbx` (+ `Walking`/`Running` FBX anims, `Aria_UE5_StrandFluid.blend`, turnaround sheets in `ReferenceSheets/Meshy_Aria/`).
+  - **Zero**: `Content/Characters/Zero/Meshy_Zero_Rigged/Zero_UE5_Rigged.fbx` (+ `Walking`/`Running` FBX anims, `Zero_UE5_StrandFluid.blend`, turnaround sheets in `ReferenceSheets/Meshy_Zero/`).
 
 ---
 
@@ -57,5 +60,5 @@
 | `crimson-sword-game-assets` | `v2/exports/Aria_v2_Rigged.fbx`, `Crimson_Sword_Standard_v2.fbx`, `Crimson_Sword_Awakened_v2.fbx`, `Crimson_Amulet.fbx`, `v2/textures/*` | `Content/Characters/Aria/`, `Content/Weapons/` *(Stage 3)* |
 | `zero-rank-none-webtoon` | `bible/CANON.md`, character reference sheets (`bible/refs/`) | Referenced by `PROJECT_BIBLE.md` |
 | `zero-rank-none-3d` | `unreal_amd_upscaler` FSR scripts | `Tools/` *(optional Stage 3 integration)* |
-| `hair-fluid-engine` | `HairFluidSolver.js` equations, `.hairbin` v1 spec, `blender/export_groom.py`, 4 compiled grooms (`long_silk`, `short_flow`, `wavy_flow`, `bob_cut`), `open_strandfluid` interactive preview | `Plugins/HairPhysics/` (`HairBinLoader`, `HairGroomAsset`, `HairPBDSolver.usf`), `Tools/import_strandfluid_groom.py`, `Content/Grooms/` *(Stage 3)* |
+| `hair-fluid-engine` | `HairFluidSolver.js` equations, `.hairbin` v1 spec, `blender/export_groom.py`, 4 compiled grooms (`long_silk`, `short_flow`, `wavy_flow`, `bob_cut`), `open_strandfluid` interactive preview | `Plugins/HairPhysics/`, `Tools/import_strandfluid_groom.py`, `Content/Grooms/{long_silk,short_flow}/` (`.hairbin`, `.abc`, `*_head_socket.json`) |
 | `[Pending User Path]` | `hair_physics_sim.html`, Crimson Dragons docs, Zero Dungeon Crawler / Unity Spark exports | Integrated in Stage 2 |
