@@ -18,6 +18,7 @@ ACrimsonEnemyActor::ACrimsonEnemyActor()
 	BodyMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("BodyMesh"));
 	BodyMesh->SetupAttachment(RootScene);
 	BodyMesh->SetCollisionProfileName(TEXT("BlockAllDynamic"));
+	BodyMesh->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
 
 	TelegraphRingMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("TelegraphRingMesh"));
 	TelegraphRingMesh->SetupAttachment(RootScene);

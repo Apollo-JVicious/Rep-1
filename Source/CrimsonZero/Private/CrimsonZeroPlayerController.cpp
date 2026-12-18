@@ -1,8 +1,11 @@
 #include "CrimsonZeroPlayerController.h"
 
 #include "AdaptiveMusicSubsystem.h"
+#include "Animation/AnimSequence.h"
+#include "Animation/SkeletalMeshActor.h"
 #include "Components/AudioComponent.h"
 #include "Components/InputComponent.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "CrimsonDoorPortalActor.h"
 #include "CrimsonEnemyActor.h"
 #include "CrimsonRhythmCombatComponent.h"
@@ -30,6 +33,43 @@ void ACrimsonZeroPlayerController::BeginPlay()
 	if (bIsTitleScreen)
 	{
 		BlendToTitleCamera();
+
+		UAnimSequence* ZeroWalkAnim = Cast<UAnimSequence>(StaticLoadObject(UAnimSequence::StaticClass(), nullptr, TEXT("/Game/Characters/Zero/Anim_Zero_Walk")));
+		UAnimSequence* AriaWalkAnim = Cast<UAnimSequence>(StaticLoadObject(UAnimSequence::StaticClass(), nullptr, TEXT("/Game/Characters/Aria/Anim_Aria_Walk")));
+
+		for (TActorIterator<ASkeletalMeshActor> It(GetWorld()); It; ++It)
+		{
+			ASkeletalMeshActor* HeroActor = *It;
+			USkeletalMeshComponent* SkelComp = HeroActor->GetSkeletalMeshComponent();
+			if (!SkelComp)
+			{
+				continue;
+			}
+
+			FString Identifier = HeroActor->GetName();
+#if WITH_EDITOR
+			Identifier += TEXT(" ") + HeroActor->GetActorLabel();
+#endif
+			UAnimSequence* TargetAnim = nullptr;
+			if (Identifier.Contains(TEXT("TitleHero_Zero"), ESearchCase::IgnoreCase))
+			{
+				TargetAnim = ZeroWalkAnim;
+			}
+			else if (Identifier.Contains(TEXT("TitleHero_Aria"), ESearchCase::IgnoreCase))
+			{
+				TargetAnim = AriaWalkAnim;
+			}
+
+			if (TargetAnim)
+			{
+				SkelComp->SetAnimationMode(EAnimationMode::AnimationSingleNode);
+				SkelComp->SetAnimation(TargetAnim);
+				SkelComp->SetPosition(0.32f, false);
+				SkelComp->SetPlayRate(0.0f);
+				SkelComp->TickAnimation(0.01f, false);
+				SkelComp->RefreshBoneTransforms();
+			}
+		}
 
 		FInputModeGameAndUI InputMode;
 		InputMode.SetLockMouseToViewportBehavior(EMouseLockMode::DoNotLock);
@@ -247,7 +287,7 @@ void ACrimsonZeroPlayerController::CZ_TestCombat()
 		if (!Enemy->bIsBoss && !Enemy->IsDefeated())
 		{
 			const FVector EnemyLoc = Enemy->GetActorLocation();
-			const FVector Dest = EnemyLoc - FVector(0.0f, 190.0f, 0.0f);
+			const FVector Dest = EnemyLoc - FVector(0.0f, 340.0f, 0.0f);
 			Hero->SetActorLocation(Dest, false, nullptr, ETeleportType::TeleportPhysics);
 			const FRotator FacingRot = (EnemyLoc - Dest).GetSafeNormal2D().Rotation();
 			Hero->SetActorRotation(FacingRot);
@@ -273,7 +313,7 @@ void ACrimsonZeroPlayerController::CZ_TestBoss()
 		if (Enemy->bIsBoss && !Enemy->IsDefeated())
 		{
 			const FVector BossLoc = Enemy->GetActorLocation();
-			const FVector Dest = BossLoc - FVector(0.0f, 340.0f, 0.0f);
+			const FVector Dest = BossLoc - FVector(0.0f, 480.0f, 0.0f);
 			Hero->SetActorLocation(Dest, false, nullptr, ETeleportType::TeleportPhysics);
 			const FRotator FacingRot = (BossLoc - Dest).GetSafeNormal2D().Rotation();
 			Hero->SetActorRotation(FacingRot);

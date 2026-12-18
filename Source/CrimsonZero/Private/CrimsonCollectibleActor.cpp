@@ -22,6 +22,7 @@ ACrimsonCollectibleActor::ACrimsonCollectibleActor()
 	VisualMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("VisualMesh"));
 	VisualMesh->SetupAttachment(RootScene);
 	VisualMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+	VisualMesh->SetCollisionResponseToChannel(ECC_Camera, ECR_Ignore);
 
 	PickupTrigger = CreateDefaultSubobject<USphereComponent>(TEXT("PickupTrigger"));
 	PickupTrigger->SetupAttachment(RootScene);

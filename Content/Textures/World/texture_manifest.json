@@ -1,0 +1,180 @@
+{
+  "resolution": "1024x1024",
+  "normal_convention": "UE5_DirectX_MinusY",
+  "orm_packing": "R=AO, G=Roughness, B=Metallic",
+  "sets": {
+    "T_Limestone_Ashlar": {
+      "type": "pbr",
+      "maps": [
+        "T_Limestone_Ashlar_D.png",
+        "T_Limestone_Ashlar_N.png",
+        "T_Limestone_Ashlar_ORM.png"
+      ]
+    },
+    "T_Slate_Plaza": {
+      "type": "pbr",
+      "maps": [
+        "T_Slate_Plaza_D.png",
+        "T_Slate_Plaza_N.png",
+        "T_Slate_Plaza_ORM.png"
+      ]
+    },
+    "T_Oak_Planks": {
+      "type": "pbr",
+      "maps": [
+        "T_Oak_Planks_D.png",
+        "T_Oak_Planks_N.png",
+        "T_Oak_Planks_ORM.png"
+      ]
+    },
+    "T_Cabin_Logs": {
+      "type": "pbr",
+      "maps": [
+        "T_Cabin_Logs_D.png",
+        "T_Cabin_Logs_N.png",
+        "T_Cabin_Logs_ORM.png"
+      ]
+    },
+    "T_Crimson_Tapestry": {
+      "type": "pbr",
+      "maps": [
+        "T_Crimson_Tapestry_D.png",
+        "T_Crimson_Tapestry_N.png",
+        "T_Crimson_Tapestry_ORM.png"
+      ]
+    },
+    "T_Forest_Grass": {
+      "type": "pbr",
+      "maps": [
+        "T_Forest_Grass_D.png",
+        "T_Forest_Grass_N.png",
+        "T_Forest_Grass_ORM.png"
+      ]
+    },
+    "T_Forest_DirtPath": {
+      "type": "pbr",
+      "maps": [
+        "T_Forest_DirtPath_D.png",
+        "T_Forest_DirtPath_N.png",
+        "T_Forest_DirtPath_ORM.png"
+      ]
+    },
+    "T_Cliff_Rock": {
+      "type": "pbr",
+      "maps": [
+        "T_Cliff_Rock_D.png",
+        "T_Cliff_Rock_N.png",
+        "T_Cliff_Rock_ORM.png"
+      ]
+    },
+    "T_Bark_Pine": {
+      "type": "pbr",
+      "maps": [
+        "T_Bark_Pine_D.png",
+        "T_Bark_Pine_N.png",
+        "T_Bark_Pine_ORM.png"
+      ]
+    },
+    "T_Bark_Birch": {
+      "type": "pbr",
+      "maps": [
+        "T_Bark_Birch_D.png",
+        "T_Bark_Birch_N.png",
+        "T_Bark_Birch_ORM.png"
+      ]
+    },
+    "T_Gold_Filigree": {
+      "type": "pbr",
+      "maps": [
+        "T_Gold_Filigree_D.png",
+        "T_Gold_Filigree_N.png",
+        "T_Gold_Filigree_ORM.png"
+      ]
+    },
+    "T_Wrought_Iron": {
+      "type": "pbr",
+      "maps": [
+        "T_Wrought_Iron_D.png",
+        "T_Wrought_Iron_N.png",
+        "T_Wrought_Iron_ORM.png"
+      ]
+    },
+    "T_Stained_Glass": {
+      "type": "pbr_emissive",
+      "maps": [
+        "T_Stained_Glass_D.png",
+        "T_Stained_Glass_N.png",
+        "T_Stained_Glass_ORM.png",
+        "T_Stained_Glass_E.png"
+      ]
+    },
+    "T_Water_Normal": {
+      "type": "normal_only",
+      "maps": [
+        "T_Water_Normal_N.png"
+      ]
+    },
+    "T_Foliage_Crimson": {
+      "type": "foliage_card",
+      "maps": [
+        "T_Foliage_Crimson_D.png",
+        "T_Foliage_Crimson_N.png",
+        "T_Foliage_Crimson_A.png"
+      ]
+    },
+    "T_Foliage_Pine": {
+      "type": "foliage_card",
+      "maps": [
+        "T_Foliage_Pine_D.png",
+        "T_Foliage_Pine_N.png",
+        "T_Foliage_Pine_A.png"
+      ]
+    },
+    "T_Foliage_Birch": {
+      "type": "foliage_card",
+      "maps": [
+        "T_Foliage_Birch_D.png",
+        "T_Foliage_Birch_N.png",
+        "T_Foliage_Birch_A.png"
+      ]
+    },
+    "T_Foliage_Grass": {
+      "type": "foliage_card",
+      "maps": [
+        "T_Foliage_Grass_D.png",
+        "T_Foliage_Grass_N.png",
+        "T_Foliage_Grass_A.png"
+      ]
+    }
+  },
+  "validation": {
+    "passed": true,
+    "errors": [],
+    "normal_blue_means": {
+      "T_Limestone_Ashlar_N.png": 240.34,
+      "T_Slate_Plaza_N.png": 243.21,
+      "T_Oak_Planks_N.png": 228.22,
+      "T_Cabin_Logs_N.png": 247.62,
+      "T_Crimson_Tapestry_N.png": 221.76,
+      "T_Forest_Grass_N.png": 251.93,
+      "T_Forest_DirtPath_N.png": 252.3,
+      "T_Cliff_Rock_N.png": 244.05,
+      "T_Bark_Pine_N.png": 241.9,
+      "T_Bark_Birch_N.png": 251.31,
+      "T_Gold_Filigree_N.png": 239.73,
+      "T_Wrought_Iron_N.png": 250.55,
+      "T_Stained_Glass_N.png": 246.43,
+      "T_Water_Normal_N.png": 253.74,
+      "T_Foliage_Crimson_N.png": 250.18,
+      "T_Foliage_Pine_N.png": 242.07,
+      "T_Foliage_Birch_N.png": 251.32,
+      "T_Foliage_Grass_N.png": 243.6
+    }
+  },
+  "summary": {
+    "texture_sets": 18,
+    "total_png_files": 53,
+    "total_mb": 23.65,
+    "elapsed_sec": 30.63
+  }
+}

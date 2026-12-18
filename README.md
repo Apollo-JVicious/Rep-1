@@ -8,18 +8,22 @@ Unified Unreal Engine 5.8 (`UE_5.8`) repository for **Crimson Zero**, combining 
    .\Launch_CrimsonZero_UE5.bat
    ```
    This opens `/Game/Maps/L_TitleScreen` in standalone mode (`1920x1080` windowed).
-2. **Playable Worlds:**
-   - **Title Screen (`/Game/Maps/L_TitleScreen`):** Twilight-gold diorama featuring Zero & Aria (using their built-in sculpted hair; detached hair meshes removed for v0.2), Slate Title UI, and `MUS_Title_96BPM_Am_Main`. Press `1` (or click **Play Zero**) or `2` (or click **Play Aria**).
-   - **Zero's Room 9 → Lumeris Academy (`/Game/Maps/L_Zero_Academy`):** Start inside Zero's vaulted Room 9 with sconces, banners, and Bo Staff; walk to the oak door and press `E` to swing it open onto the grand terrace overlooking the 160m × 160m courtyard, Rank Crystal Monument, 8 spires, mana sky-strings, **4 Rift Sentinels**, the **Rift Warden** Mini-Boss, **8 Resonance Shards**, and an **Academy Trial Shrine**.
-   - **Aria's Woodland Cabin → Crimson Forest (`/Game/Maps/L_Aria_Forest`):** Start inside Aria's timber cabin with her Crimson Sword, weapon rack, map table, and lantern; press `E` at the cabin door to step onto the campfire porch and explore the 600m × 600m golden-hour Crimson Forest valley with **4 Corrupted Forest Stalkers**, the **Crimson Grove Guardian** Mini-Boss, **8 Resonance Shards**, and a **Forest Waystone Shrine**.
-3. **v0.2 Combat, Encounters & Dynamic Music:**
+2. **Playable Worlds (v0.3 High-Fidelity World):**
+   - **Title Screen (`/Game/Maps/L_TitleScreen`):** Twilight-gold diorama featuring Zero & Aria in natural walk poses (built-in sculpted hair), branching trees, stained-glass spire, granite boulder, campfire, Slate Title UI, and `MUS_Title_96BPM_Am_Main`. Press `1` (or click **Play Zero**) or `2` (or click **Play Aria**).
+   - **Zero's Room 9 → Lumeris Academy (`/Game/Maps/L_Zero_Academy`):** Start inside Zero's vaulted Room 9 with oak planks, crimson-gold tapestry, ashlar walls, sconces, banners, and Bo Staff; walk to the oak door and press `E` to swing it open onto the grand terrace overlooking the 160m × 160m courtyard, central fountain, stone balustrades, flying-buttress stained-glass spires, double-helix mana sky-strings, **4 Rift Sentinels**, the **Rift Warden** Mini-Boss, **8 Resonance Shards**, and an **Academy Trial Shrine**.
+   - **Aria's Woodland Cabin → Crimson Forest (`/Game/Maps/L_Aria_Forest`):** Start inside Aria's notched-log woodland cabin with stacked timber walls, chimney, crimson rug, Crimson Sword, weapon rack, map table, and lantern; press `E` at the cabin door to step onto the campfire porch and explore the 600m × 600m golden-hour Crimson Forest valley with HISM-instanced botanical foliage & wildflowers, branching oaks/pines/birches, wooden bridge, fallen logs, **4 Corrupted Forest Stalkers**, the **Crimson Grove Guardian** Mini-Boss, **8 Resonance Shards**, and a **Forest Waystone Shrine**.
+3. **v0.3 High-Fidelity Rendering & World Kit:**
+   - **53 `1024x1024` PBR Textures (`Content/Textures/World/`):** Seamless tileable diffuse (`*_D`), DirectX tangent-space normal (`*_N`), packed `ORM` (`R=AO, G=Roughness, B=Metallic`), emissive stained glass (`*_E`), and alpha-cutout botanical foliage cards (`*_A`).
+   - **7 Master Materials + 36 Material Instances (`Content/Materials/World/`):** `M_CZ_PBR_Textured`, `M_CZ_DitherInterior_Textured`, `M_CZ_Foliage_Botanical`, `M_CZ_Terrain_Master`, `M_CZ_Water_Animated`, `M_CZ_StainedGlass_Emissive`, and `M_CZ_EmissiveGlow`.
+   - **HISM Botanical Foliage & Sculpted Kits:** `HierarchicalInstancedStaticMeshComponent` scatter for branching trees, grass tufts, ferns, boulders, and fallen logs; sculpted Rift Sentinels, Corrupted Forest Stalkers, and faceted Resonance Shards.
+4. **v0.2 Combat, Encounters & Dynamic Music:**
    - **Light Rhythm Strike (`LMB` / `F`):** `260 cm` forward cone strike graded on the beat (`PERFECT! +120` / `GOOD! +60`), with weapon swing arc and knockback.
    - **Heavy Crimson Cleave (`RMB` / `Q`):** Costs `25` Resonance (`2.0s` cooldown); unleashes a `380 cm` radial shockwave (`60` damage), staggers telegraphing enemies, and triggers `TriggerManaCancellationPulse()`.
    - **Rhythm Dash (`Left Ctrl` / `C`):** `0.22s` invulnerable lunge (`0.65s` cooldown); dashing near a telegraphing enemy awards `PERFECT DODGE! (+150 Style)`.
    - **Telegraph Sight & Mini-Bosses:** Enemies and Mini-Bosses (`Rift Warden`, `Crimson Grove Guardian`) project an expanding `0.65s` rune ring (`SM_Telegraph_Ring`) before striking.
    - **Resonance Shards & Trial Shrines:** Collect Resonance Shards (`+15 HP`, `+25 Resonance`, `+100 Style`) or press `E` at a Trial Shrine to restore full HP/Resonance and reset the wave.
    - **Automatic Music Escalation:** Transitions automatically between `MUS_Exploration_96BPM_Am_Base` / `MUS_Forest_104BPM_Em_Base` (out of combat), `MUS_Combat_128BPM_Dm_Base` (engaged enemies), and `MUS_Boss_140BPM_Fsm_Base` (engaged Mini-Boss).
-4. **Controls:**
+5. **Controls:**
    - **Move:** `W A S D` / Arrow Keys
    - **Camera:** Mouse
    - **Sprint:** `Left Shift`
@@ -31,7 +35,7 @@ Unified Unreal Engine 5.8 (`UE_5.8`) repository for **Crimson Zero**, combining 
    - **Switch World (Academy ↔ Forest):** `Tab`
    - **Return to Title Screen:** `F9` or `BackSpace`
    - **Quick-Start (on Title Screen):** `1` (Zero / Academy) or `2` (Aria / Forest)
-5. **Custom Music Tracks (`Content/Audio/CustomDropIn/`):**
+6. **Custom Music Tracks (`Content/Audio/CustomDropIn/`):**
    - Drop `.wav` or `.mp3` files into [`Content/Audio/CustomDropIn/`](Content/Audio/CustomDropIn/README.md), convert to 48 kHz / 16-bit stereo PCM `.wav` using the `MUS_<State>_<BPM>BPM_<Key>_<StemRole>.wav` naming convention, validate with `py Tools/flow_music_sync.py --validate-only`, and import via `Tools/import_local_music.py` (keep uncompressed 24-bit/96 kHz masters in `AudioMasters_Local/`, which is gitignored).
 
 ## Target Workstation & Engine
