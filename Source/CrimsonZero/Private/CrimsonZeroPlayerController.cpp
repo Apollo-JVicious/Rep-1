@@ -2,22 +2,22 @@
 
 #include "AdaptiveMusicSubsystem.h"
 #include "Components/AudioComponent.h"
-#include "Components/BoxComponent.h"
 #include "Components/InputComponent.h"
 #include "CrimsonDoorPortalActor.h"
+#include "CrimsonEnemyActor.h"
 #include "CrimsonRhythmCombatComponent.h"
 #include "CrimsonZeroCharacter.h"
 #include "Engine/Engine.h"
 #include "Engine/GameInstance.h"
 #include "Engine/GameViewportClient.h"
 #include "EngineUtils.h"
-#include "GameFramework/PlayerStart.h"
 #include "InputCoreTypes.h"
 #include "Kismet/GameplayStatics.h"
 #include "SCrimsonPlayHUDWidget.h"
 #include "SCrimsonTitleScreenWidget.h"
 #include "Sound/SoundBase.h"
 #include "Sound/SoundWave.h"
+#include "TimerManager.h"
 #include "Widgets/SWeakWidget.h"
 
 void ACrimsonZeroPlayerController::BeginPlay()
@@ -42,16 +42,16 @@ void ACrimsonZeroPlayerController::BeginPlay()
 	}
 	else
 	{
-		const bool bIsAriaMap = CurrentMap.Contains(TEXT("Aria"), ESearchCase::IgnoreCase);
-		const ECrimsonHeroId HeroId = bIsAriaMap ? ECrimsonHeroId::Aria : ECrimsonHeroId::Zero;
+		bIsAriaWorld = CurrentMap.Contains(TEXT("Aria"), ESearchCase::IgnoreCase);
+		const ECrimsonHeroId HeroId = bIsAriaWorld ? ECrimsonHeroId::Aria : ECrimsonHeroId::Zero;
 
 		if (ACrimsonZeroCharacter* Hero = Cast<ACrimsonZeroCharacter>(GetPawn()))
 		{
 			Hero->ApplyHeroProfile(HeroId);
 		}
 
-		CurrentHeroLabel = bIsAriaMap ? TEXT("ARIA") : TEXT("ZERO");
-		CurrentZoneLabel = bIsAriaMap
+		CurrentHeroLabel = bIsAriaWorld ? TEXT("ARIA") : TEXT("ZERO");
+		CurrentZoneLabel = bIsAriaWorld
 			? TEXT("Crimson Forest — Woodland Cabin")
 			: TEXT("Lumeris Academy — Room 9");
 
@@ -60,16 +60,24 @@ void ACrimsonZeroPlayerController::BeginPlay()
 		bShowMouseCursor = false;
 		SetControlRotation(FRotator(-8.0f, 90.0f, 0.0f));
 
-		const FString InitialMusic = bIsAriaMap
+		const FString InitialMusic = bIsAriaWorld
 			? TEXT("/Game/Audio/Music/Tension/MUS_Forest_104BPM_Em_Base")
 			: TEXT("/Game/Audio/Music/Exploration/MUS_Exploration_96BPM_Am_Base");
 		PlayMusicTrack(InitialMusic, true);
 		MountPlayHUDWidget();
+
+		GetWorldTimerManager().SetTimer(
+			MusicEscalationTimerHandle,
+			this,
+			&ACrimsonZeroPlayerController::UpdateDynamicMusicEscalation,
+			0.4f,
+			true);
 	}
 }
 
 void ACrimsonZeroPlayerController::EndPlay(const EEndPlayReason::Type EndPlayReason)
 {
+	GetWorldTimerManager().ClearTimer(MusicEscalationTimerHandle);
 	UnmountViewportWidget();
 
 	if (ActiveMusicComponent)
@@ -79,6 +87,17 @@ void ACrimsonZeroPlayerController::EndPlay(const EEndPlayReason::Type EndPlayRea
 	}
 
 	Super::EndPlay(EndPlayReason);
+}
+
+void ACrimsonZeroPlayerController::Tick(float DeltaTime)
+{
+	Super::Tick(DeltaTime);
+
+	BeatPulseAccum += DeltaTime;
+	if (HitPopupRemaining > 0.0f)
+	{
+		HitPopupRemaining = FMath::Max(0.0f, HitPopupRemaining - DeltaTime);
+	}
 }
 
 void ACrimsonZeroPlayerController::SetupInputComponent()
@@ -108,6 +127,27 @@ void ACrimsonZeroPlayerController::NotifyExteriorZoneEntered(const FString& Zone
 	{
 		PlayMusicTrack(MusicTrackHint, true);
 	}
+}
+
+void ACrimsonZeroPlayerController::NotifyShardCollected()
+{
+	++CollectedShards;
+}
+
+void ACrimsonZeroPlayerController::NotifyEnemyDefeated(const FString& EnemyName, bool bIsBoss)
+{
+	++DefeatedEnemies;
+	ShowHitGradePopup(FString::Printf(TEXT("%s DEFEATED!"), *EnemyName.ToUpper()));
+	if (bIsBoss)
+	{
+		EngagedBoss = nullptr;
+	}
+}
+
+void ACrimsonZeroPlayerController::ShowHitGradePopup(const FString& PopupText)
+{
+	HitPopupText = FText::FromString(PopupText);
+	HitPopupRemaining = 1.4f;
 }
 
 void ACrimsonZeroPlayerController::CZ_PlayZero()
@@ -161,9 +201,7 @@ void ACrimsonZeroPlayerController::CZ_TeleportExterior()
 		return;
 	}
 
-	const FString CurrentMap = UGameplayStatics::GetCurrentLevelName(this, true);
-	const bool bIsAriaMap = CurrentMap.Contains(TEXT("Aria"), ESearchCase::IgnoreCase);
-	const FVector Dest = bIsAriaMap
+	const FVector Dest = bIsAriaWorld
 		? FVector(0.0f, 1550.0f, 105.0f)
 		: FVector(0.0f, 2600.0f, -120.0f);
 
@@ -195,8 +233,66 @@ void ACrimsonZeroPlayerController::CZ_ToggleMute()
 	}
 }
 
+void ACrimsonZeroPlayerController::CZ_TestCombat()
+{
+	ACrimsonZeroCharacter* Hero = Cast<ACrimsonZeroCharacter>(GetPawn());
+	if (!Hero)
+	{
+		return;
+	}
+
+	for (TActorIterator<ACrimsonEnemyActor> It(GetWorld()); It; ++It)
+	{
+		ACrimsonEnemyActor* Enemy = *It;
+		if (!Enemy->bIsBoss && !Enemy->IsDefeated())
+		{
+			const FVector EnemyLoc = Enemy->GetActorLocation();
+			const FVector Dest = EnemyLoc - FVector(0.0f, 190.0f, 0.0f);
+			Hero->SetActorLocation(Dest, false, nullptr, ETeleportType::TeleportPhysics);
+			const FRotator FacingRot = (EnemyLoc - Dest).GetSafeNormal2D().Rotation();
+			Hero->SetActorRotation(FacingRot);
+			SetControlRotation(FRotator(-6.0f, FacingRot.Yaw, 0.0f));
+			Hero->PerformLightStrike();
+			UpdateDynamicMusicEscalation();
+			return;
+		}
+	}
+}
+
+void ACrimsonZeroPlayerController::CZ_TestBoss()
+{
+	ACrimsonZeroCharacter* Hero = Cast<ACrimsonZeroCharacter>(GetPawn());
+	if (!Hero)
+	{
+		return;
+	}
+
+	for (TActorIterator<ACrimsonEnemyActor> It(GetWorld()); It; ++It)
+	{
+		ACrimsonEnemyActor* Enemy = *It;
+		if (Enemy->bIsBoss && !Enemy->IsDefeated())
+		{
+			const FVector BossLoc = Enemy->GetActorLocation();
+			const FVector Dest = BossLoc - FVector(0.0f, 340.0f, 0.0f);
+			Hero->SetActorLocation(Dest, false, nullptr, ETeleportType::TeleportPhysics);
+			const FRotator FacingRot = (BossLoc - Dest).GetSafeNormal2D().Rotation();
+			Hero->SetActorRotation(FacingRot);
+			SetControlRotation(FRotator(-6.0f, FacingRot.Yaw, 0.0f));
+			EngagedBoss = Enemy;
+			PlayMusicTrack(TEXT("/Game/Audio/Music/Boss/MUS_Boss_140BPM_Fsm_Base"), true);
+			return;
+		}
+	}
+}
+
 void ACrimsonZeroPlayerController::PlayMusicTrack(const FString& AssetPath, bool bLoop)
 {
+	if (CurrentTrackPath == AssetPath && ActiveMusicComponent && ActiveMusicComponent->IsPlaying())
+	{
+		return;
+	}
+
+	CurrentTrackPath = AssetPath;
 	CurrentTrackLabel = FPaths::GetBaseFilename(AssetPath);
 
 	if (ActiveMusicComponent)
@@ -213,6 +309,56 @@ void ACrimsonZeroPlayerController::PlayMusicTrack(const FString& AssetPath, bool
 		}
 		ActiveMusicComponent = UGameplayStatics::SpawnSound2D(this, MusicAsset, bIsMuted ? 0.0f : 1.0f);
 	}
+}
+
+void ACrimsonZeroPlayerController::UpdateDynamicMusicEscalation()
+{
+	if (bIsTitleScreen)
+	{
+		return;
+	}
+
+	bool bAnyBossEngaged = false;
+	bool bAnyEnemyEngaged = false;
+	ACrimsonEnemyActor* ActiveBoss = nullptr;
+
+	for (TActorIterator<ACrimsonEnemyActor> It(GetWorld()); It; ++It)
+	{
+		ACrimsonEnemyActor* Enemy = *It;
+		if (Enemy->IsDefeated() || !Enemy->IsEngaged())
+		{
+			continue;
+		}
+		if (Enemy->bIsBoss)
+		{
+			bAnyBossEngaged = true;
+			ActiveBoss = Enemy;
+		}
+		else
+		{
+			bAnyEnemyEngaged = true;
+		}
+	}
+
+	EngagedBoss = ActiveBoss;
+
+	FString DesiredTrack;
+	if (bAnyBossEngaged)
+	{
+		DesiredTrack = TEXT("/Game/Audio/Music/Boss/MUS_Boss_140BPM_Fsm_Base");
+	}
+	else if (bAnyEnemyEngaged)
+	{
+		DesiredTrack = TEXT("/Game/Audio/Music/Combat/MUS_Combat_128BPM_Dm_Base");
+	}
+	else
+	{
+		DesiredTrack = bIsAriaWorld
+			? TEXT("/Game/Audio/Music/Tension/MUS_Forest_104BPM_Em_Base")
+			: TEXT("/Game/Audio/Music/Exploration/MUS_Exploration_96BPM_Am_Base");
+	}
+
+	PlayMusicTrack(DesiredTrack, true);
 }
 
 void ACrimsonZeroPlayerController::MountTitleScreenWidget()
@@ -241,9 +387,19 @@ void ACrimsonZeroPlayerController::MountPlayHUDWidget()
 	{
 		TSharedRef<SCrimsonPlayHUDWidget> Widget = SNew(SCrimsonPlayHUDWidget)
 			.HeroAndZoneText(TAttribute<FText>::Create(TAttribute<FText>::FGetter::CreateUObject(this, &ACrimsonZeroPlayerController::GetHeroAndZoneText)))
+			.ProgressStatsText(TAttribute<FText>::Create(TAttribute<FText>::FGetter::CreateUObject(this, &ACrimsonZeroPlayerController::GetProgressStatsText)))
+			.BossNameText(TAttribute<FText>::Create(TAttribute<FText>::FGetter::CreateUObject(this, &ACrimsonZeroPlayerController::GetBossNameText)))
+			.BossHealthPercent(TAttribute<TOptional<float>>::Create(TAttribute<TOptional<float>>::FGetter::CreateUObject(this, &ACrimsonZeroPlayerController::GetBossHealthPercent)))
+			.BossBarVisibility(TAttribute<EVisibility>::Create(TAttribute<EVisibility>::FGetter::CreateUObject(this, &ACrimsonZeroPlayerController::GetBossBarVisibility)))
 			.StyleRankText(TAttribute<FText>::Create(TAttribute<FText>::FGetter::CreateUObject(this, &ACrimsonZeroPlayerController::GetStyleRankText)))
 			.BeatIndicatorText(TAttribute<FText>::Create(TAttribute<FText>::FGetter::CreateUObject(this, &ACrimsonZeroPlayerController::GetBeatIndicatorText)))
 			.TrackNameText(TAttribute<FText>::Create(TAttribute<FText>::FGetter::CreateUObject(this, &ACrimsonZeroPlayerController::GetTrackNameText)))
+			.HealthPercent(TAttribute<TOptional<float>>::Create(TAttribute<TOptional<float>>::FGetter::CreateUObject(this, &ACrimsonZeroPlayerController::GetPlayerHealthPercent)))
+			.HealthText(TAttribute<FText>::Create(TAttribute<FText>::FGetter::CreateUObject(this, &ACrimsonZeroPlayerController::GetPlayerHealthText)))
+			.ResonancePercent(TAttribute<TOptional<float>>::Create(TAttribute<TOptional<float>>::FGetter::CreateUObject(this, &ACrimsonZeroPlayerController::GetPlayerResonancePercent)))
+			.ResonanceText(TAttribute<FText>::Create(TAttribute<FText>::FGetter::CreateUObject(this, &ACrimsonZeroPlayerController::GetPlayerResonanceText)))
+			.HitPopupText(TAttribute<FText>::Create(TAttribute<FText>::FGetter::CreateUObject(this, &ACrimsonZeroPlayerController::GetHitPopupText)))
+			.HitPopupVisibility(TAttribute<EVisibility>::Create(TAttribute<EVisibility>::FGetter::CreateUObject(this, &ACrimsonZeroPlayerController::GetHitPopupVisibility)))
 			.DoorPromptText(TAttribute<FText>::Create(TAttribute<FText>::FGetter::CreateUObject(this, &ACrimsonZeroPlayerController::GetDoorPromptText)))
 			.DoorPromptVisibility(TAttribute<EVisibility>::Create(TAttribute<EVisibility>::FGetter::CreateUObject(this, &ACrimsonZeroPlayerController::GetDoorPromptVisibility)));
 
@@ -309,6 +465,35 @@ FText ACrimsonZeroPlayerController::GetHeroAndZoneText() const
 	return FText::FromString(FString::Printf(TEXT("%s  —  %s"), *CurrentHeroLabel, *CurrentZoneLabel));
 }
 
+FText ACrimsonZeroPlayerController::GetProgressStatsText() const
+{
+	return FText::FromString(FString::Printf(TEXT("Shards: %d/8  |  Defeated: %d"), CollectedShards, DefeatedEnemies));
+}
+
+FText ACrimsonZeroPlayerController::GetBossNameText() const
+{
+	if (const ACrimsonEnemyActor* Boss = EngagedBoss.Get())
+	{
+		return FText::FromString(Boss->EnemyName.ToUpper());
+	}
+	return FText::GetEmpty();
+}
+
+TOptional<float> ACrimsonZeroPlayerController::GetBossHealthPercent() const
+{
+	if (const ACrimsonEnemyActor* Boss = EngagedBoss.Get())
+	{
+		return Boss->MaxHealth > 0.0f ? FMath::Clamp(Boss->CurrentHealth / Boss->MaxHealth, 0.0f, 1.0f) : 0.0f;
+	}
+	return 0.0f;
+}
+
+EVisibility ACrimsonZeroPlayerController::GetBossBarVisibility() const
+{
+	const ACrimsonEnemyActor* Boss = EngagedBoss.Get();
+	return (Boss && !Boss->IsDefeated()) ? EVisibility::HitTestInvisible : EVisibility::Collapsed;
+}
+
 FText ACrimsonZeroPlayerController::GetStyleRankText() const
 {
 	if (const ACrimsonZeroCharacter* Hero = Cast<ACrimsonZeroCharacter>(GetPawn()))
@@ -331,19 +516,23 @@ FText ACrimsonZeroPlayerController::GetStyleRankText() const
 
 FText ACrimsonZeroPlayerController::GetBeatIndicatorText() const
 {
+	float BPM = 96.0f;
+	float Intensity = 0.0f;
 	if (const UWorld* World = GetWorld())
 	{
 		if (const UGameInstance* GI = World->GetGameInstance())
 		{
 			if (const UAdaptiveMusicSubsystem* Music = GI->GetSubsystem<UAdaptiveMusicSubsystem>())
 			{
-				return FText::FromString(FString::Printf(TEXT("BPM: %.0f  |  Intensity: %.0f%%"),
-					Music->GetCurrentBPM(),
-					Music->GetCombatIntensity() * 100.0f));
+				BPM = Music->GetCurrentBPM();
+				Intensity = Music->GetCombatIntensity();
 			}
 		}
 	}
-	return FText::FromString(TEXT("BPM: 96"));
+
+	const float BeatPhase = FMath::Fmod(BeatPulseAccum * (BPM / 60.0f), 1.0f);
+	const TCHAR* PulseGlyph = (BeatPhase < 0.25f) ? TEXT("[●] ON BEAT") : TEXT("[○] PULSE");
+	return FText::FromString(FString::Printf(TEXT("%s  |  %.0f BPM  |  %.0f%%"), PulseGlyph, BPM, Intensity * 100.0f));
 }
 
 FText ACrimsonZeroPlayerController::GetTrackNameText() const
@@ -351,6 +540,47 @@ FText ACrimsonZeroPlayerController::GetTrackNameText() const
 	return FText::FromString(FString::Printf(TEXT("Track: %s%s"),
 		*CurrentTrackLabel,
 		bIsMuted ? TEXT(" [MUTED]") : TEXT("")));
+}
+
+TOptional<float> ACrimsonZeroPlayerController::GetPlayerHealthPercent() const
+{
+	if (const ACrimsonZeroCharacter* Hero = Cast<ACrimsonZeroCharacter>(GetPawn()))
+	{
+		return Hero->MaxHealth > 0.0f ? FMath::Clamp(Hero->CurrentHealth / Hero->MaxHealth, 0.0f, 1.0f) : 0.0f;
+	}
+	return 1.0f;
+}
+
+FText ACrimsonZeroPlayerController::GetPlayerHealthText() const
+{
+	if (const ACrimsonZeroCharacter* Hero = Cast<ACrimsonZeroCharacter>(GetPawn()))
+	{
+		return FText::FromString(FString::Printf(TEXT("HP  %d / %d"), FMath::RoundToInt(Hero->CurrentHealth), FMath::RoundToInt(Hero->MaxHealth)));
+	}
+	return FText::FromString(TEXT("HP 100 / 100"));
+}
+
+TOptional<float> ACrimsonZeroPlayerController::GetPlayerResonancePercent() const
+{
+	if (const ACrimsonZeroCharacter* Hero = Cast<ACrimsonZeroCharacter>(GetPawn()))
+	{
+		return Hero->MaxResonance > 0.0f ? FMath::Clamp(Hero->CurrentResonance / Hero->MaxResonance, 0.0f, 1.0f) : 0.0f;
+	}
+	return 0.5f;
+}
+
+FText ACrimsonZeroPlayerController::GetPlayerResonanceText() const
+{
+	if (const ACrimsonZeroCharacter* Hero = Cast<ACrimsonZeroCharacter>(GetPawn()))
+	{
+		return FText::FromString(FString::Printf(TEXT("RESONANCE  %d / %d"), FMath::RoundToInt(Hero->CurrentResonance), FMath::RoundToInt(Hero->MaxResonance)));
+	}
+	return FText::FromString(TEXT("RESONANCE 50 / 100"));
+}
+
+EVisibility ACrimsonZeroPlayerController::GetHitPopupVisibility() const
+{
+	return (HitPopupRemaining > 0.0f && !HitPopupText.IsEmpty()) ? EVisibility::HitTestInvisible : EVisibility::Collapsed;
 }
 
 EVisibility ACrimsonZeroPlayerController::GetDoorPromptVisibility() const

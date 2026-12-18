@@ -23,6 +23,7 @@ from mathutils import Euler, Matrix, Vector
 ROOT = Path(__file__).resolve().parent.parent
 ACADEMY_DIR = ROOT / "Content" / "Environments" / "Academy" / "FBX"
 FOREST_DIR = ROOT / "Content" / "Environments" / "Forest" / "FBX"
+SHARED_DIR = ROOT / "Content" / "Environments" / "Shared" / "FBX"
 
 
 def reset_scene() -> None:
@@ -68,6 +69,7 @@ def finalize_and_export(
     ground_z: bool = True,
     pivot_xy: tuple[float, float] | None = None,
     uv_scale: float = 1.0,
+    smooth: bool = False,
 ) -> None:
     out_path.parent.mkdir(parents=True, exist_ok=True)
     bpy.ops.object.select_all(action="DESELECT")
@@ -95,6 +97,9 @@ def finalize_and_export(
                 v.co.z += dz
 
     ensure_uv_box(obj, scale=uv_scale)
+    if smooth:
+        for p in mesh.polygons:
+            p.use_smooth = True
     mesh.update()
 
     bpy.ops.object.select_all(action="DESELECT")
@@ -550,48 +555,72 @@ def build_forest_kit() -> None:
     # Do NOT ground_z on terrain so Z=0 remains the flat cabin clearing!
     finalize_and_export([obj], FOREST_DIR / "SM_Forest_Terrain.fbx", ground_z=False, uv_scale=0.05)
 
-    # 2. SM_Tree_Pine (11m tall)
+    # 2. SM_Tree_Pine (11.5m tall, root-flared trunk + 6 organic layered bough clusters, smooth shaded)
     reset_scene()
     bm = bmesh.new()
-    add_cylinder(bm, 0.34, 0.14, 4.0, segments=10, center=(0, 0, 2.0), mat_idx=0)
-    for r1, h, zc in ((2.4, 3.4, 4.2), (1.9, 3.2, 6.2), (1.4, 3.0, 8.2), (0.85, 2.4, 10.0)):
-        add_cylinder(bm, r1, 0.06, h, segments=9, center=(0, 0, zc), mat_idx=1)
+    add_cylinder(bm, 0.56, 0.30, 1.4, segments=12, center=(0, 0, 0.7), mat_idx=0)
+    add_cylinder(bm, 0.30, 0.12, 4.0, segments=12, center=(0, 0, 3.3), mat_idx=0)
+    rng = random.Random(101)
+    for r1, h, zc in ((2.6, 3.2, 4.0), (2.2, 3.0, 5.6), (1.8, 2.8, 7.2), (1.4, 2.6, 8.7), (1.0, 2.2, 10.0), (0.65, 1.8, 11.1)):
+        ret = bmesh.ops.create_cone(bm, cap_ends=True, cap_tris=False, segments=12, radius1=r1, radius2=0.08, depth=h, matrix=Matrix.Translation((0, 0, zc)))
+        verts = set(ret["verts"])
+        for v in verts:
+            v.co.x *= rng.uniform(0.88, 1.12)
+            v.co.y *= rng.uniform(0.88, 1.12)
+        for f in bm.faces:
+            if all(v in verts for v in f.verts):
+                f.material_index = 1
     obj = make_obj_from_bm("SM_Tree_Pine", bm, [m_bark, m_pine])
-    finalize_and_export([obj], FOREST_DIR / "SM_Tree_Pine.fbx")
+    finalize_and_export([obj], FOREST_DIR / "SM_Tree_Pine.fbx", smooth=True)
 
-    # 3. SM_Tree_CrimsonOak (9.5m tall)
+    # 3. SM_Tree_CrimsonOak (9.5m tall, root-flared trunk + 7 deformed organic crown clusters, smooth shaded)
     reset_scene()
     bm = bmesh.new()
-    add_cylinder(bm, 0.48, 0.28, 3.8, segments=10, center=(0, 0, 1.9), mat_idx=0)
-    for cx, cy, cz, rx, rz in ((0, 0, 5.6, 2.9, 2.1), (-1.4, 0.8, 5.0, 2.0, 1.6), (1.5, -0.7, 5.2, 2.1, 1.7), (0.3, 1.2, 6.8, 2.2, 1.6)):
+    add_cylinder(bm, 0.85, 0.44, 1.5, segments=12, center=(0, 0, 0.75), mat_idx=0)
+    add_cylinder(bm, 0.44, 0.24, 3.4, segments=12, center=(0, 0, 3.1), mat_idx=0)
+    rng = random.Random(202)
+    clusters = (
+        (0.0, 0.0, 5.8, 2.9, 2.1),
+        (-1.6, 0.9, 5.1, 2.1, 1.7),
+        (1.7, -0.8, 5.3, 2.2, 1.7),
+        (0.4, 1.5, 6.7, 2.2, 1.6),
+        (-0.8, -1.4, 5.5, 1.9, 1.5),
+        (1.1, 1.1, 6.1, 1.8, 1.5),
+        (0.0, -0.2, 7.3, 1.7, 1.4),
+    )
+    for cx, cy, cz, rx, rz in clusters:
         ret = bmesh.ops.create_icosphere(bm, subdivisions=2, radius=1.0)
         verts = set(ret["verts"])
         for v in verts:
-            v.co.x = v.co.x * rx + cx
-            v.co.y = v.co.y * rx + cy
-            v.co.z = v.co.z * rz + cz
+            wob = rng.uniform(0.84, 1.16)
+            v.co.x = v.co.x * rx * wob + cx
+            v.co.y = v.co.y * rx * wob + cy
+            v.co.z = v.co.z * rz * wob + cz
         for f in bm.faces:
             if all(v in verts for v in f.verts):
                 f.material_index = 1
     obj = make_obj_from_bm("SM_Tree_CrimsonOak", bm, [m_bark, m_crimson_leaf])
-    finalize_and_export([obj], FOREST_DIR / "SM_Tree_CrimsonOak.fbx")
+    finalize_and_export([obj], FOREST_DIR / "SM_Tree_CrimsonOak.fbx", smooth=True)
 
-    # 4. SM_Tree_Birch (9.0m tall)
+    # 4. SM_Tree_Birch (9.2m tall, root-flared slender trunk + 5 deformed golden-leaf clusters, smooth shaded)
     reset_scene()
     bm = bmesh.new()
-    add_cylinder(bm, 0.20, 0.10, 4.6, segments=10, center=(0, 0, 2.3), mat_idx=0)
-    for cx, cy, cz, rad in ((0, 0, 6.2, 1.8), (-0.9, 0.6, 5.4, 1.3), (0.9, -0.5, 5.6, 1.4)):
+    add_cylinder(bm, 0.36, 0.19, 1.2, segments=12, center=(0, 0, 0.6), mat_idx=0)
+    add_cylinder(bm, 0.19, 0.09, 4.2, segments=12, center=(0, 0, 3.2), mat_idx=0)
+    rng = random.Random(303)
+    for cx, cy, cz, rad in ((0, 0, 6.3, 1.9), (-1.1, 0.7, 5.4, 1.4), (1.1, -0.6, 5.6, 1.5), (-0.4, -0.9, 6.6, 1.3), (0.6, 0.8, 7.1, 1.2)):
         ret = bmesh.ops.create_icosphere(bm, subdivisions=2, radius=rad)
         verts = set(ret["verts"])
         for v in verts:
-            v.co.x += cx
-            v.co.y += cy
-            v.co.z += cz
+            wob = rng.uniform(0.85, 1.15)
+            v.co.x = v.co.x * wob + cx
+            v.co.y = v.co.y * wob + cy
+            v.co.z = v.co.z * wob * 0.85 + cz
         for f in bm.faces:
             if all(v in verts for v in f.verts):
                 f.material_index = 1
     obj = make_obj_from_bm("SM_Tree_Birch", bm, [m_birch_bark, m_gold_leaf])
-    finalize_and_export([obj], FOREST_DIR / "SM_Tree_Birch.fbx")
+    finalize_and_export([obj], FOREST_DIR / "SM_Tree_Birch.fbx", smooth=True)
 
     # 5. SM_Mossy_Boulder
     reset_scene()
@@ -704,6 +733,84 @@ def build_forest_kit() -> None:
     finalize_and_export([obj], FOREST_DIR / "SM_Ancient_Ruin_Arch.fbx")
 
 
+def build_shared_kit() -> None:
+    m_slate = ("M_DarkSlate", (0.16, 0.18, 0.24, 1.0))
+    m_gold = ("M_GoldTrim", (0.92, 0.74, 0.26, 1.0))
+    m_cyan = ("M_ManaCyan", (0.15, 0.85, 1.0, 1.0))
+    m_crimson = ("M_CrimsonGlow", (0.95, 0.18, 0.12, 1.0))
+    m_bark = ("M_ForestBark", (0.20, 0.14, 0.10, 1.0))
+    m_moss = ("M_MossyRock", (0.20, 0.28, 0.18, 1.0))
+    m_ember = ("M_EmberGlow", (1.0, 0.38, 0.08, 1.0))
+
+    # 1. SM_Rift_Sentinel (2.4m tall armored floating Gothic crystal sentinel)
+    reset_scene()
+    bm = bmesh.new()
+    # Lower crystal spire + armored torso + pauldrons + helm + 4 orbiting wing-blades + glowing core
+    add_cylinder(bm, 0.04, 0.36, 0.90, segments=6, center=(0, 0, 0.65), mat_idx=2)
+    add_box(bm, (0.58, 0.42, 0.82), center=(0, 0, 1.48), mat_idx=0)
+    add_box(bm, (0.96, 0.48, 0.26), center=(0, 0, 1.82), mat_idx=1)
+    add_cylinder(bm, 0.22, 0.05, 0.50, segments=6, center=(0, 0, 2.18), mat_idx=0)
+    add_cylinder(bm, 0.18, 0.18, 0.20, segments=8, center=(0, -0.18, 1.50), rot_deg=(90, 0, 0), mat_idx=2)
+    for sx in (-0.72, 0.72):
+        add_box(bm, (0.12, 0.22, 1.15), center=(sx, 0.10, 1.60), rot_deg=(0, 14 if sx > 0 else -14, 0), mat_idx=0)
+        add_box(bm, (0.06, 0.16, 0.85), center=(sx * 1.25, 0.18, 1.42), rot_deg=(0, 22 if sx > 0 else -22, 0), mat_idx=2)
+    obj = make_obj_from_bm("SM_Rift_Sentinel", bm, [m_slate, m_gold, m_cyan])
+    finalize_and_export([obj], SHARED_DIR / "SM_Rift_Sentinel.fbx")
+
+    # 2. SM_Forest_Stalker (2.2m horned woodland shadow-golem with mossy bark plates & ember eyes)
+    reset_scene()
+    bm = bmesh.new()
+    add_box(bm, (0.30, 0.30, 0.85), center=(-0.26, 0, 0.425), mat_idx=0)
+    add_box(bm, (0.30, 0.30, 0.85), center=(0.26, 0, 0.425), mat_idx=0)
+    add_box(bm, (0.92, 0.56, 0.86), center=(0, 0, 1.28), mat_idx=0)
+    add_box(bm, (1.06, 0.62, 0.30), center=(0, 0, 1.62), mat_idx=1)
+    add_box(bm, (0.28, 0.28, 0.92), center=(-0.62, -0.08, 1.18), rot_deg=(12, 0, 0), mat_idx=0)
+    add_box(bm, (0.28, 0.28, 0.92), center=(0.62, -0.08, 1.18), rot_deg=(12, 0, 0), mat_idx=0)
+    add_box(bm, (0.44, 0.42, 0.42), center=(0, -0.06, 1.92), mat_idx=1)
+    for hx in (-0.22, 0.22):
+        add_cylinder(bm, 0.08, 0.015, 0.55, segments=8, center=(hx, -0.04, 2.24), rot_deg=(-15, 22 if hx > 0 else -22, 0), mat_idx=0)
+    for ex in (-0.11, 0.11):
+        add_box(bm, (0.09, 0.06, 0.06), center=(ex, -0.28, 1.95), mat_idx=2)
+    obj = make_obj_from_bm("SM_Forest_Stalker", bm, [m_bark, m_moss, m_ember])
+    finalize_and_export([obj], SHARED_DIR / "SM_Forest_Stalker.fbx")
+
+    # 3. SM_Resonance_Shard (faceted crystal diamond surrounded by angled gold-mana ring)
+    reset_scene()
+    bm = bmesh.new()
+    add_cylinder(bm, 0.01, 0.26, 0.42, segments=6, center=(0, 0, 0.35), mat_idx=0)
+    add_cylinder(bm, 0.26, 0.01, 0.46, segments=6, center=(0, 0, 0.79), mat_idx=0)
+    # Angled gold ring built from 16 segments
+    segs = 16
+    rad = 0.44
+    tilt = Euler((math.radians(28), math.radians(18), 0)).to_matrix().to_4x4()
+    for i in range(segs):
+        a0 = (i / segs) * math.tau
+        cx = math.cos(a0) * rad
+        cy = math.sin(a0) * rad
+        p = Matrix.Translation((0, 0, 0.56)) @ tilt @ Vector((cx, cy, 0))
+        add_box(bm, (0.05, 0.18, 0.05), center=(p.x, p.y, p.z), rot_deg=(28, 18, math.degrees(a0)), mat_idx=1)
+    obj = make_obj_from_bm("SM_Resonance_Shard", bm, [m_cyan, m_gold])
+    finalize_and_export([obj], SHARED_DIR / "SM_Resonance_Shard.fbx", smooth=True)
+
+    # 4. SM_Telegraph_Ring (clean flat circular rune ring mesh, radius 140cm = 1.4m)
+    reset_scene()
+    bm = bmesh.new()
+    segs = 32
+    r_out = 1.40
+    r_in = 1.18
+    for i in range(segs):
+        a0 = (i / segs) * math.tau
+        a1 = ((i + 1) / segs) * math.tau
+        v0 = bm.verts.new((math.cos(a0) * r_in, math.sin(a0) * r_in, 0.02))
+        v1 = bm.verts.new((math.cos(a0) * r_out, math.sin(a0) * r_out, 0.02))
+        v2 = bm.verts.new((math.cos(a1) * r_out, math.sin(a1) * r_out, 0.02))
+        v3 = bm.verts.new((math.cos(a1) * r_in, math.sin(a1) * r_in, 0.02))
+        f = bm.faces.new((v0, v1, v2, v3))
+        f.material_index = 0
+    obj = make_obj_from_bm("SM_Telegraph_Ring", bm, [m_crimson])
+    finalize_and_export([obj], SHARED_DIR / "SM_Telegraph_Ring.fbx", ground_z=False)
+
+
 def main() -> None:
     print("[Wave1A] Exporting StrandFluid Hair Static Meshes...")
     export_hair_from_strandfluid(
@@ -732,7 +839,10 @@ def main() -> None:
 
     print("[Wave1A] Building Forest & Aria's Cabin Kit...")
     build_forest_kit()
-    print("[Wave1A] All 29 FBXs generated cleanly!")
+
+    print("[Wave1A] Building Shared Combat & Collectible Kit...")
+    build_shared_kit()
+    print("[Wave1A] All 33 FBXs generated cleanly!")
 
 
 if __name__ == "__main__":

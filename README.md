@@ -9,20 +9,29 @@ Unified Unreal Engine 5.8 (`UE_5.8`) repository for **Crimson Zero**, combining 
    ```
    This opens `/Game/Maps/L_TitleScreen` in standalone mode (`1920x1080` windowed).
 2. **Playable Worlds:**
-   - **Title Screen (`/Game/Maps/L_TitleScreen`):** Twilight-gold diorama featuring Zero & Aria, Slate Title UI, and `MUS_Title_96BPM_Am_Main`. Press `1` (or click **Play Zero**) or `2` (or click **Play Aria**).
-   - **Zero's Room 9 → Lumeris Academy (`/Game/Maps/L_Zero_Academy`):** Start inside Zero's vaulted Room 9 with sconces, banners, and Bo Staff; walk to the oak door and press `E` to swing it open onto the grand terrace overlooking the 160m × 160m courtyard, Rank Crystal Monument, 8 spires, and mana sky-strings.
-   - **Aria's Woodland Cabin → Crimson Forest (`/Game/Maps/L_Aria_Forest`):** Start inside Aria's timber cabin with her Crimson Sword, weapon rack, map table, and lantern; press `E` at the cabin door to step onto the campfire porch and explore the 600m × 600m golden-hour Crimson Forest valley.
-3. **Controls:**
+   - **Title Screen (`/Game/Maps/L_TitleScreen`):** Twilight-gold diorama featuring Zero & Aria (using their built-in sculpted hair; detached hair meshes removed for v0.2), Slate Title UI, and `MUS_Title_96BPM_Am_Main`. Press `1` (or click **Play Zero**) or `2` (or click **Play Aria**).
+   - **Zero's Room 9 → Lumeris Academy (`/Game/Maps/L_Zero_Academy`):** Start inside Zero's vaulted Room 9 with sconces, banners, and Bo Staff; walk to the oak door and press `E` to swing it open onto the grand terrace overlooking the 160m × 160m courtyard, Rank Crystal Monument, 8 spires, mana sky-strings, **4 Rift Sentinels**, the **Rift Warden** Mini-Boss, **8 Resonance Shards**, and an **Academy Trial Shrine**.
+   - **Aria's Woodland Cabin → Crimson Forest (`/Game/Maps/L_Aria_Forest`):** Start inside Aria's timber cabin with her Crimson Sword, weapon rack, map table, and lantern; press `E` at the cabin door to step onto the campfire porch and explore the 600m × 600m golden-hour Crimson Forest valley with **4 Corrupted Forest Stalkers**, the **Crimson Grove Guardian** Mini-Boss, **8 Resonance Shards**, and a **Forest Waystone Shrine**.
+3. **v0.2 Combat, Encounters & Dynamic Music:**
+   - **Light Rhythm Strike (`LMB` / `F`):** `260 cm` forward cone strike graded on the beat (`PERFECT! +120` / `GOOD! +60`), with weapon swing arc and knockback.
+   - **Heavy Crimson Cleave (`RMB` / `Q`):** Costs `25` Resonance (`2.0s` cooldown); unleashes a `380 cm` radial shockwave (`60` damage), staggers telegraphing enemies, and triggers `TriggerManaCancellationPulse()`.
+   - **Rhythm Dash (`Left Ctrl` / `C`):** `0.22s` invulnerable lunge (`0.65s` cooldown); dashing near a telegraphing enemy awards `PERFECT DODGE! (+150 Style)`.
+   - **Telegraph Sight & Mini-Bosses:** Enemies and Mini-Bosses (`Rift Warden`, `Crimson Grove Guardian`) project an expanding `0.65s` rune ring (`SM_Telegraph_Ring`) before striking.
+   - **Resonance Shards & Trial Shrines:** Collect Resonance Shards (`+15 HP`, `+25 Resonance`, `+100 Style`) or press `E` at a Trial Shrine to restore full HP/Resonance and reset the wave.
+   - **Automatic Music Escalation:** Transitions automatically between `MUS_Exploration_96BPM_Am_Base` / `MUS_Forest_104BPM_Em_Base` (out of combat), `MUS_Combat_128BPM_Dm_Base` (engaged enemies), and `MUS_Boss_140BPM_Fsm_Base` (engaged Mini-Boss).
+4. **Controls:**
    - **Move:** `W A S D` / Arrow Keys
    - **Camera:** Mouse
    - **Sprint:** `Left Shift`
    - **Jump:** `Space`
-   - **Beat Attack:** `Left Mouse Button`
-   - **Open Door / Interact:** `E`
+   - **Light Rhythm Strike:** `Left Mouse Button` or `F`
+   - **Heavy Crimson Cleave:** `Right Mouse Button` or `Q`
+   - **Rhythm Dash:** `Left Ctrl` or `C`
+   - **Open Door / Activate Trial Shrine:** `E`
    - **Switch World (Academy ↔ Forest):** `Tab`
    - **Return to Title Screen:** `F9` or `BackSpace`
    - **Quick-Start (on Title Screen):** `1` (Zero / Academy) or `2` (Aria / Forest)
-4. **Custom Music Tracks (`Content/Audio/CustomDropIn/`):**
+5. **Custom Music Tracks (`Content/Audio/CustomDropIn/`):**
    - Drop `.wav` or `.mp3` files into [`Content/Audio/CustomDropIn/`](Content/Audio/CustomDropIn/README.md), convert to 48 kHz / 16-bit stereo PCM `.wav` using the `MUS_<State>_<BPM>BPM_<Key>_<StemRole>.wav` naming convention, validate with `py Tools/flow_music_sync.py --validate-only`, and import via `Tools/import_local_music.py` (keep uncompressed 24-bit/96 kHz masters in `AudioMasters_Local/`, which is gitignored).
 
 ## Target Workstation & Engine

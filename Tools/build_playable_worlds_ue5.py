@@ -307,6 +307,7 @@ def build_materials() -> dict[str, unreal.MaterialInterface]:
     make_mi("MI_ManaCyan", m_glow, {"EmissiveColor": (0.14, 0.86, 1.0, 1.0)}, {"EmissiveIntensity": 7.5})
     make_mi("MI_ManaViolet", m_glow, {"EmissiveColor": (0.62, 0.25, 1.0, 1.0)}, {"EmissiveIntensity": 6.0})
     make_mi("MI_EmberGlow", m_glow, {"EmissiveColor": (1.0, 0.36, 0.06, 1.0)}, {"EmissiveIntensity": 8.5})
+    make_mi("MI_CrimsonGlow", m_glow, {"EmissiveColor": (0.95, 0.14, 0.10, 1.0)}, {"EmissiveIntensity": 6.5})
 
     make_mi("MI_ZeroHair", m_hair, {"RootColor": (0.09, 0.07, 0.06, 1.0), "TipColor": (0.18, 0.14, 0.12, 1.0)})
     make_mi("MI_AriaHair", m_hair, {"RootColor": (0.85, 0.65, 0.22, 1.0), "TipColor": (0.82, 0.14, 0.08, 1.0)})
@@ -450,6 +451,7 @@ def import_all_assets(mats: dict[str, unreal.MaterialInterface]) -> dict[str, un
         "M_CabinTimber": mats["MI_CabinTimber"],
         "M_WroughtIron": mats["MI_WroughtIron"],
         "M_EmberGlow": mats["MI_EmberGlow"],
+        "M_CrimsonGlow": mats["MI_CrimsonGlow"],
         "M_CabinCloth": mats["MI_CrimsonFabric"],
     }
 
@@ -461,14 +463,30 @@ def import_all_assets(mats: dict[str, unreal.MaterialInterface]) -> dict[str, un
         if sm:
             assets[fbx.stem] = sm
 
-    # Forest FBXs (complex-as-simple on SM_Forest_Terrain)
+    # Forest FBXs (complex-as-simple on SM_Forest_Terrain; force_reimport upgraded smooth trees)
     forest_dir = PROJECT_ROOT / "Content/Environments/Forest/FBX"
+    reimport_trees = {"SM_Tree_Pine", "SM_Tree_CrimsonOak", "SM_Tree_Birch"}
     for fbx in sorted(forest_dir.glob("*.fbx")):
         is_terrain = fbx.stem == "SM_Forest_Terrain"
-        sm = import_static_mesh(fbx, "/Game/Environments/Forest", fbx.stem, complex_collision=is_terrain)
+        sm = import_static_mesh(
+            fbx,
+            "/Game/Environments/Forest",
+            fbx.stem,
+            complex_collision=is_terrain,
+            force_reimport=(fbx.stem in reimport_trees),
+        )
         _assign_mesh_materials(sm, slot_map)
         if sm:
             assets[fbx.stem] = sm
+
+    # Shared Combat & Collectible FBXs
+    shared_dir = PROJECT_ROOT / "Content/Environments/Shared/FBX"
+    if shared_dir.is_dir():
+        for fbx in sorted(shared_dir.glob("*.fbx")):
+            sm = import_static_mesh(fbx, "/Game/Environments/Shared", fbx.stem, complex_collision=False, force_reimport=True)
+            _assign_mesh_materials(sm, slot_map)
+            if sm:
+                assets[fbx.stem] = sm
 
     return assets
 
@@ -639,6 +657,78 @@ def _spawn_door_portal(
         door.get_editor_property("DoorLeafMesh").set_static_mesh(leaf_mesh)
 
 
+def _spawn_enemy(
+    name: str,
+    body_mesh: unreal.StaticMesh | None,
+    ring_mesh: unreal.StaticMesh | None,
+    loc: tuple[float, float, float],
+    yaw: float = -90.0,
+    is_boss: bool = False,
+    max_hp: float = 100.0,
+    scale: float = 1.0,
+    aura_color: tuple[float, float, float] = (0.15, 0.85, 1.0),
+) -> None:
+    enemy_cls = unreal.load_class(None, "/Script/CrimsonZero.CrimsonEnemyActor")
+    if enemy_cls is None:
+        unreal.log_warning("[v0.2] ACrimsonEnemyActor not compiled yet; skipping enemy spawn.")
+        return
+    enemy = unreal.EditorLevelLibrary.spawn_actor_from_class(
+        enemy_cls, unreal.Vector(*loc), _rot(pitch=0.0, yaw=yaw, roll=0.0)
+    )
+    enemy.set_actor_label(name)
+    enemy.set_actor_scale3d(unreal.Vector(scale, scale, scale))
+    enemy.set_editor_property("EnemyName", name)
+    enemy.set_editor_property("bIsBoss", is_boss)
+    enemy.set_editor_property("MaxHealth", float(max_hp))
+    if body_mesh:
+        enemy.get_editor_property("BodyMesh").set_static_mesh(body_mesh)
+    if ring_mesh:
+        enemy.get_editor_property("TelegraphRingMesh").set_static_mesh(ring_mesh)
+    aura = enemy.get_editor_property("AuraLight")
+    if aura is not None:
+        aura.set_editor_property("mobility", unreal.ComponentMobility.MOVABLE)
+        aura.set_editor_property("intensity_units", unreal.LightUnits.LUMENS)
+        aura.set_editor_property("intensity", 950.0 if is_boss else 550.0)
+        aura.set_editor_property(
+            "light_color",
+            unreal.Color(int(aura_color[0] * 255), int(aura_color[1] * 255), int(aura_color[2] * 255), 255),
+        )
+
+
+def _spawn_collectible(
+    label: str,
+    visual_mesh: unreal.StaticMesh | None,
+    loc: tuple[float, float, float],
+    is_shrine: bool = False,
+    shrine_prompt: str = "",
+    scale: float = 1.0,
+    glow_color: tuple[float, float, float] = (0.15, 0.88, 1.0),
+) -> None:
+    col_cls = unreal.load_class(None, "/Script/CrimsonZero.CrimsonCollectibleActor")
+    if col_cls is None:
+        unreal.log_warning("[v0.2] ACrimsonCollectibleActor not compiled yet; skipping collectible spawn.")
+        return
+    act = unreal.EditorLevelLibrary.spawn_actor_from_class(
+        col_cls, unreal.Vector(*loc), _rot()
+    )
+    act.set_actor_label(label)
+    act.set_actor_scale3d(unreal.Vector(scale, scale, scale))
+    act.set_editor_property("bIsTrialShrine", is_shrine)
+    if shrine_prompt:
+        act.set_editor_property("ShrinePrompt", shrine_prompt)
+    if visual_mesh:
+        act.get_editor_property("VisualMesh").set_static_mesh(visual_mesh)
+    glow = act.get_editor_property("GlowLight")
+    if glow is not None:
+        glow.set_editor_property("mobility", unreal.ComponentMobility.MOVABLE)
+        glow.set_editor_property("intensity_units", unreal.LightUnits.LUMENS)
+        glow.set_editor_property("intensity", 850.0 if is_shrine else 420.0)
+        glow.set_editor_property(
+            "light_color",
+            unreal.Color(int(glow_color[0] * 255), int(glow_color[1] * 255), int(glow_color[2] * 255), 255),
+        )
+
+
 # ==============================================================================
 # 4. BUILD THE 3 PLAYABLE MAPS
 # ==============================================================================
@@ -674,10 +764,10 @@ def build_title_screen_map(assets: dict[str, unreal.Object], mats: dict[str, unr
     _spawn_point_light((420, -40, 200), (0.18, 0.85, 1.0), intensity=650.0, radius=850.0, label="TitleZeroCyanRim")
     _spawn_point_light((420, 280, 200), (1.0, 0.22, 0.18), intensity=650.0, radius=850.0, label="TitleAriaCrimsonRim")
 
-    # Foreground heroes: Zero (with Bo Staff) & Aria (with Crimson Sword) upright facing camera
-    for name, sk_key, anim_key, hair_key, weap_key, loc, yaw in (
-        ("TitleHero_Zero", "SK_Zero", "Anim_Zero_Walk", "SM_Zero_Hair_ShortFlow", "SM_Zero_BoStaff", (200, 45, 0), -155.0),
-        ("TitleHero_Aria", "SK_Aria", "Anim_Aria_Walk", "SM_Aria_Hair_LongSilk", "SM_Crimson_Sword_Standard", (230, 155, 0), -170.0),
+    # Foreground heroes: Zero (with Bo Staff) & Aria (with Crimson Sword) posed on Walk frame (built-in hair, no detached hair actors)
+    for name, sk_key, anim_key, weap_key, loc, yaw in (
+        ("TitleHero_Zero", "SK_Zero", "Anim_Zero_Walk", "SM_Zero_BoStaff", (200, 45, 0), -155.0),
+        ("TitleHero_Aria", "SK_Aria", "Anim_Aria_Walk", "SM_Crimson_Sword_Standard", (230, 155, 0), -170.0),
     ):
         sk = assets.get(sk_key)
         if sk:
@@ -691,16 +781,15 @@ def build_title_screen_map(assets: dict[str, unreal.Object], mats: dict[str, unr
             if anim:
                 smc.set_animation_mode(unreal.AnimationMode.ANIMATION_SINGLE_NODE)
                 smc.set_animation(anim)
-            hair_sm = assets.get(hair_key)
-            if hair_sm:
-                _spawn_sm(hair_sm, (loc[0], loc[1], 145.0 if "Aria" in name else 155.0), rot=(0, yaw, 0), label=f"{name}_Hair")
+                smc.set_position(0.35)
+                smc.play(False)
             weap_sm = assets.get(weap_key)
             if weap_sm:
                 _spawn_sm(weap_sm, (loc[0] - 25.0, loc[1] + 28.0, 0.0), rot=(0, yaw, 12.0), label=f"{name}_Weapon")
 
     # TitleCamera (leaves left 35% open for Title UI)
     cam = unreal.EditorLevelLibrary.spawn_actor_from_class(
-        unreal.CameraActor, unreal.Vector(-340, 20, 155), _rot(pitch=-6.0, yaw=12.0, roll=0.0)
+        unreal.CameraActor, unreal.Vector(-310, 50, 148), _rot(pitch=-5.0, yaw=11.0, roll=0.0)
     )
     cam.set_actor_label("TitleCamera")
 
@@ -768,8 +857,37 @@ def build_zero_academy_map(assets: dict[str, unreal.Object], mats: dict[str, unr
 
     # 160m x 160m Courtyard floor centered at (0, 9800, -220)
     _spawn_box((0, 9800, -245), (16000, 16000, 50), mats["MI_DarkSlate"], label="Courtyard_Floor")
+    # Paved limestone courtyard flagstones from stairs (Y=2150) to Rank Crystal Monument (Y=4600)
+    for idx in range(9):
+        fy = 2250.0 + idx * 260.0
+        _spawn_box((0, fy, -218), (520 if idx % 2 == 0 else 440, 210, 8), mats["MI_Limestone"], label=f"Courtyard_Flagstone_{idx}")
+
     _spawn_sm(assets.get("SM_Rank_Crystal_Monument"), (0, 4600, -220), scale=(1.5, 1.5, 1.5), label="RankCrystalMonument")
     _spawn_point_light((0, 4600, 450), (0.15, 0.85, 1.0), intensity=2500.0, radius=3200.0)
+
+    # 4 Rift Sentinels + 1 Rift Warden Mini-Boss + 8 Resonance Shards + 1 Trial Shrine
+    sm_sentinel = assets.get("SM_Rift_Sentinel")
+    sm_ring = assets.get("SM_Telegraph_Ring")
+    sm_shard = assets.get("SM_Resonance_Shard")
+    for idx, (ex, ey) in enumerate(((-520, 2850), (520, 2850), (-680, 3450), (680, 3450))):
+        _spawn_enemy(f"Rift Sentinel {idx + 1}", sm_sentinel, sm_ring, (ex, ey, -220), yaw=-90.0, is_boss=False, max_hp=100.0, scale=1.0, aura_color=(0.15, 0.85, 1.0))
+    _spawn_enemy("Rift Warden", sm_sentinel, sm_ring, (0, 4050, -110), yaw=-90.0, is_boss=True, max_hp=240.0, scale=1.45, aura_color=(0.75, 0.25, 1.0))
+
+    shard_pts_academy = (
+        (0, 750, 45), (-320, 1200, 45), (320, 1200, 45), (0, 2400, -165),
+        (-950, 3100, -165), (950, 3100, -165), (-450, 3850, -165), (450, 3850, -165),
+    )
+    for idx, pt in enumerate(shard_pts_academy):
+        _spawn_collectible(f"Academy_Shard_{idx + 1}", sm_shard, pt, is_shrine=False, scale=1.0, glow_color=(0.15, 0.88, 1.0))
+    _spawn_collectible(
+        "Academy_Trial_Shrine",
+        assets.get("SM_Rank_Crystal_Monument"),
+        (-380, 2500, -180),
+        is_shrine=True,
+        shrine_prompt="Activate Academy Trial Shrine (Heal & Reset Wave)",
+        scale=0.32,
+        glow_color=(0.3, 0.95, 1.0),
+    )
 
     # 8 Academy Spires + Bridges + Mana Sky-Strings
     spire_coords = [
@@ -817,6 +935,7 @@ def build_aria_forest_map(assets: dict[str, unreal.Object], mats: dict[str, unre
     _spawn_box((0, 185, 430), (780, 420, 22), mats["MI_InteriorRoof_Timber"], rot=(0, 0, 20.0), label="Cabin_Roof_E")
 
     # Cabin Interior Props & Warm Movable Lights (Lumens)
+    _spawn_box((0, 0, 1), (300, 220, 2), mats["MI_CrimsonFabric"], label="Cabin_WovenRug")
     _spawn_sm(assets.get("SM_Cabin_Cot"), (-210, -180, 0), rot=(0, 90, 0))
     _spawn_sm(assets.get("SM_Cabin_Table"), (150, 90, 0), rot=(0, 20, 0))
     _spawn_point_light((150, 90, 120), (1.0, 0.72, 0.40), intensity=550.0, radius=750.0, label="CabinLanternLight")
@@ -848,6 +967,36 @@ def build_aria_forest_map(assets: dict[str, unreal.Object], mats: dict[str, unre
     _spawn_box((0, 500, -10), (420, 350, 20), mats["MI_CabinTimber"], label="Cabin_Porch")
     _spawn_sm(assets.get("SM_Cabin_Campfire"), (220, 880, 0), label="Cabin_Campfire")
     _spawn_point_light((220, 880, 90), (1.0, 0.42, 0.10), intensity=1400.0, radius=1300.0, label="CampfireLight")
+
+    # Stone stepping-path tiles from porch campfire toward ruin arches & stream
+    for idx in range(10):
+        px = math.sin(idx * 0.45) * 140.0
+        py = 760.0 + idx * 210.0
+        _spawn_box((px, py, 2), (140, 130, 8), mats["MI_MossyRock"] if idx % 2 else mats["MI_Limestone"], rot=(0, idx * 14.0, 0), label=f"Forest_SteppingStone_{idx}")
+
+    # 4 Corrupted Forest Stalkers + 1 Crimson Grove Guardian Mini-Boss + 8 Resonance Shards + 1 Waystone Shrine
+    sm_stalker = assets.get("SM_Forest_Stalker")
+    sm_ring = assets.get("SM_Telegraph_Ring")
+    sm_shard = assets.get("SM_Resonance_Shard")
+    for idx, (ex, ey, ez) in enumerate(((-420, 1450, 0), (480, 1650, 0), (-620, 2100, 20), (620, 2150, 20))):
+        _spawn_enemy(f"Corrupted Stalker {idx + 1}", sm_stalker, sm_ring, (ex, ey, ez), yaw=-90.0, is_boss=False, max_hp=100.0, scale=1.0, aura_color=(1.0, 0.35, 0.10))
+    _spawn_enemy("Crimson Grove Guardian", sm_stalker, sm_ring, (-750, 2550, 80), yaw=-90.0, is_boss=True, max_hp=240.0, scale=1.45, aura_color=(1.0, 0.16, 0.12))
+
+    shard_pts_forest = (
+        (0, 560, 55), (-180, 1100, 55), (260, 1250, 55), (0, 1750, 55),
+        (-480, 2250, 65), (540, 2350, 65), (-820, 2850, 95), (1200, 2700, 65),
+    )
+    for idx, pt in enumerate(shard_pts_forest):
+        _spawn_collectible(f"Forest_Shard_{idx + 1}", sm_shard, pt, is_shrine=False, scale=1.0, glow_color=(1.0, 0.65, 0.18))
+    _spawn_collectible(
+        "Forest_Waystone_Shrine",
+        sm_shard,
+        (-240, 880, 30),
+        is_shrine=True,
+        shrine_prompt="Activate Forest Waystone Shrine (Heal & Reset Wave)",
+        scale=1.8,
+        glow_color=(1.0, 0.42, 0.14),
+    )
 
     # Ancient Ruin Arches along forest path
     _spawn_sm(assets.get("SM_Ancient_Ruin_Arch"), (-800, 2200, 0), rot=(0, 25, 0))

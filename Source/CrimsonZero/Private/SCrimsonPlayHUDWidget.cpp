@@ -2,6 +2,8 @@
 
 #include "Styling/CoreStyle.h"
 #include "Widgets/Layout/SBorder.h"
+#include "Widgets/Layout/SBox.h"
+#include "Widgets/Notifications/SProgressBar.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/SOverlay.h"
 #include "Widgets/Text/STextBlock.h"
@@ -9,15 +11,26 @@
 void SCrimsonPlayHUDWidget::Construct(const FArguments& InArgs)
 {
 	HeroAndZoneTextAttr = InArgs._HeroAndZoneText;
+	ProgressStatsTextAttr = InArgs._ProgressStatsText;
+	BossNameTextAttr = InArgs._BossNameText;
+	BossHealthPercentAttr = InArgs._BossHealthPercent;
+	BossBarVisibilityAttr = InArgs._BossBarVisibility;
 	StyleRankTextAttr = InArgs._StyleRankText;
 	BeatIndicatorTextAttr = InArgs._BeatIndicatorText;
 	TrackNameTextAttr = InArgs._TrackNameText;
+	HealthPercentAttr = InArgs._HealthPercent;
+	HealthTextAttr = InArgs._HealthText;
+	ResonancePercentAttr = InArgs._ResonancePercent;
+	ResonanceTextAttr = InArgs._ResonanceText;
+	HitPopupTextAttr = InArgs._HitPopupText;
+	HitPopupVisibilityAttr = InArgs._HitPopupVisibility;
 	DoorPromptTextAttr = InArgs._DoorPromptText;
 	DoorPromptVisibilityAttr = InArgs._DoorPromptVisibility;
 
-	const FLinearColor PanelBg(0.03f, 0.03f, 0.05f, 0.78f);
+	const FLinearColor PanelBg(0.03f, 0.03f, 0.05f, 0.80f);
 	const FLinearColor GoldAccent(0.90f, 0.72f, 0.28f, 1.0f);
 	const FLinearColor CrimsonAccent(0.84f, 0.16f, 0.24f, 1.0f);
+	const FLinearColor CyanAccent(0.24f, 0.82f, 0.96f, 1.0f);
 	const FLinearColor SubtleText(0.85f, 0.85f, 0.90f, 1.0f);
 	const FSlateBrush* WhiteBrush = FCoreStyle::Get().GetBrush(TEXT("WhiteBrush"));
 
@@ -25,7 +38,7 @@ void SCrimsonPlayHUDWidget::Construct(const FArguments& InArgs)
 	[
 		SNew(SOverlay)
 
-		// Top-Left: Hero + Zone banner
+		// Top-Left: Hero + Zone + Shards/Defeated
 		+ SOverlay::Slot()
 		.HAlign(HAlign_Left)
 		.VAlign(VAlign_Top)
@@ -36,10 +49,65 @@ void SCrimsonPlayHUDWidget::Construct(const FArguments& InArgs)
 			.BorderBackgroundColor(PanelBg)
 			.Padding(FMargin(16.0f, 10.0f))
 			[
-				SNew(STextBlock)
-				.Text(HeroAndZoneTextAttr)
-				.Font(FCoreStyle::GetDefaultFontStyle("Bold", 14))
-				.ColorAndOpacity(GoldAccent)
+				SNew(SVerticalBox)
+				+ SVerticalBox::Slot()
+				.AutoHeight()
+				[
+					SNew(STextBlock)
+					.Text(HeroAndZoneTextAttr)
+					.Font(FCoreStyle::GetDefaultFontStyle("Bold", 14))
+					.ColorAndOpacity(GoldAccent)
+				]
+				+ SVerticalBox::Slot()
+				.AutoHeight()
+				.Padding(0.0f, 3.0f, 0.0f, 0.0f)
+				[
+					SNew(STextBlock)
+					.Text(ProgressStatsTextAttr)
+					.Font(FCoreStyle::GetDefaultFontStyle("Bold", 11))
+					.ColorAndOpacity(CyanAccent)
+				]
+			]
+		]
+
+		// Top-Center: Boss HP Bar
+		+ SOverlay::Slot()
+		.HAlign(HAlign_Center)
+		.VAlign(VAlign_Top)
+		.Padding(0.0f, 20.0f, 0.0f, 0.0f)
+		[
+			SNew(SBox)
+			.WidthOverride(420.0f)
+			.Visibility(BossBarVisibilityAttr)
+			[
+				SNew(SBorder)
+				.BorderImage(WhiteBrush)
+				.BorderBackgroundColor(PanelBg)
+				.Padding(FMargin(16.0f, 10.0f))
+				[
+					SNew(SVerticalBox)
+					+ SVerticalBox::Slot()
+					.AutoHeight()
+					.HAlign(HAlign_Center)
+					.Padding(0.0f, 0.0f, 0.0f, 6.0f)
+					[
+						SNew(STextBlock)
+						.Text(BossNameTextAttr)
+						.Font(FCoreStyle::GetDefaultFontStyle("Bold", 13))
+						.ColorAndOpacity(GoldAccent)
+					]
+					+ SVerticalBox::Slot()
+					.AutoHeight()
+					[
+						SNew(SBox)
+						.HeightOverride(12.0f)
+						[
+							SNew(SProgressBar)
+							.Percent(BossHealthPercentAttr)
+							.FillColorAndOpacity(CrimsonAccent)
+						]
+					]
+				]
 			]
 		]
 
@@ -84,7 +152,66 @@ void SCrimsonPlayHUDWidget::Construct(const FArguments& InArgs)
 			]
 		]
 
-		// Bottom-Center: [E] Door Prompt + Compact Controls Bar
+		// Bottom-Left: HP & Resonance Bars
+		+ SOverlay::Slot()
+		.HAlign(HAlign_Left)
+		.VAlign(VAlign_Bottom)
+		.Padding(24.0f, 0.0f, 0.0f, 20.0f)
+		[
+			SNew(SBox)
+			.WidthOverride(280.0f)
+			[
+				SNew(SBorder)
+				.BorderImage(WhiteBrush)
+				.BorderBackgroundColor(PanelBg)
+				.Padding(FMargin(14.0f, 10.0f))
+				[
+					SNew(SVerticalBox)
+					+ SVerticalBox::Slot()
+					.AutoHeight()
+					[
+						SNew(STextBlock)
+						.Text(HealthTextAttr)
+						.Font(FCoreStyle::GetDefaultFontStyle("Bold", 10))
+						.ColorAndOpacity(SubtleText)
+					]
+					+ SVerticalBox::Slot()
+					.AutoHeight()
+					.Padding(0.0f, 3.0f, 0.0f, 8.0f)
+					[
+						SNew(SBox)
+						.HeightOverride(10.0f)
+						[
+							SNew(SProgressBar)
+							.Percent(HealthPercentAttr)
+							.FillColorAndOpacity(CrimsonAccent)
+						]
+					]
+					+ SVerticalBox::Slot()
+					.AutoHeight()
+					[
+						SNew(STextBlock)
+						.Text(ResonanceTextAttr)
+						.Font(FCoreStyle::GetDefaultFontStyle("Bold", 10))
+						.ColorAndOpacity(CyanAccent)
+					]
+					+ SVerticalBox::Slot()
+					.AutoHeight()
+					.Padding(0.0f, 3.0f, 0.0f, 0.0f)
+					[
+						SNew(SBox)
+						.HeightOverride(10.0f)
+						[
+							SNew(SProgressBar)
+							.Percent(ResonancePercentAttr)
+							.FillColorAndOpacity(CyanAccent)
+						]
+					]
+				]
+			]
+		]
+
+		// Bottom-Center: Transient Hit Popup + [E] Prompt + Controls Bar
 		+ SOverlay::Slot()
 		.HAlign(HAlign_Center)
 		.VAlign(VAlign_Bottom)
@@ -94,7 +221,24 @@ void SCrimsonPlayHUDWidget::Construct(const FArguments& InArgs)
 			+ SVerticalBox::Slot()
 			.AutoHeight()
 			.HAlign(HAlign_Center)
-			.Padding(0.0f, 0.0f, 0.0f, 10.0f)
+			.Padding(0.0f, 0.0f, 0.0f, 8.0f)
+			[
+				SNew(SBorder)
+				.Visibility(HitPopupVisibilityAttr)
+				.BorderImage(WhiteBrush)
+				.BorderBackgroundColor(FLinearColor(0.18f, 0.04f, 0.08f, 0.90f))
+				.Padding(FMargin(18.0f, 6.0f))
+				[
+					SNew(STextBlock)
+					.Text(HitPopupTextAttr)
+					.Font(FCoreStyle::GetDefaultFontStyle("Bold", 14))
+					.ColorAndOpacity(GoldAccent)
+				]
+			]
+			+ SVerticalBox::Slot()
+			.AutoHeight()
+			.HAlign(HAlign_Center)
+			.Padding(0.0f, 0.0f, 0.0f, 8.0f)
 			[
 				SNew(SBorder)
 				.Visibility(DoorPromptVisibilityAttr)
@@ -118,7 +262,7 @@ void SCrimsonPlayHUDWidget::Construct(const FArguments& InArgs)
 				.Padding(FMargin(16.0f, 6.0f))
 				[
 					SNew(STextBlock)
-					.Text(FText::FromString(TEXT("WASD: Move | Shift: Sprint | Space: Jump | LMB: Attack | E: Door | Tab: Switch World | F9: Title")))
+					.Text(FText::FromString(TEXT("WASD: Move | Shift: Sprint | Space: Jump | LMB/F: Strike | RMB/Q: Cleave | Ctrl/C: Dash | E: Interact | Tab: World | F9: Title")))
 					.Font(FCoreStyle::GetDefaultFontStyle("Regular", 10))
 					.ColorAndOpacity(SubtleText)
 				]
