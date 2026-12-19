@@ -45,6 +45,12 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "CrimsonZero|Enemy")
 	void ResetEnemy();
 
+	UFUNCTION(BlueprintCallable, Category = "CrimsonZero|Enemy")
+	void SetWaveActive(bool bActive, float SpeedMultiplier = 1.0f);
+
+	UFUNCTION(BlueprintPure, Category = "CrimsonZero|Enemy")
+	bool IsWaveActive() const { return bWaveActive; }
+
 	UFUNCTION(BlueprintPure, Category = "CrimsonZero|Enemy")
 	bool IsTelegraphing() const { return CurrentState == ECrimsonEnemyState::Telegraph; }
 
@@ -106,6 +112,8 @@ protected:
 	float StaggerDurationCurrent = 0.7f;
 	float HoverTime = 0.0f;
 	float AttackCooldown = 0.0f;
+	float BaseMoveSpeedCmS = 260.0f;
+	bool bWaveActive = true;
 
 	void SetState(ECrimsonEnemyState NewState);
 };

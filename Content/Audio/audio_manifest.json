@@ -159,5 +159,16 @@
         }
       ]
     }
+  ],
+  "sfx": [
+    "Content/Audio/SFX/Combat/SFX_Combat_Slash_01.wav",
+    "Content/Audio/SFX/Combat/SFX_Combat_Cleave_01.wav",
+    "Content/Audio/SFX/Combat/SFX_Combat_Dash_01.wav",
+    "Content/Audio/SFX/Environment/SFX_Env_DoorOpen_01.wav",
+    "Content/Audio/SFX/Abilities/SFX_Ability_ShardPickup_01.wav",
+    "Content/Audio/SFX/Abilities/SFX_Ability_CounterParry_01.wav",
+    "Content/Audio/SFX/UI/SFX_UI_Click_01.wav",
+    "Content/Audio/SFX/UI/SFX_UI_LoreOpen_01.wav",
+    "Content/Audio/SFX/UI/SFX_UI_VictoryFanfare_01.wav"
   ]
 }

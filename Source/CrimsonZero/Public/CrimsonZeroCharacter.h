@@ -7,6 +7,7 @@
 class ACrimsonCollectibleActor;
 class ACrimsonDoorPortalActor;
 class ACrimsonEnemyActor;
+class ACrimsonLoreActor;
 class UAnimSequence;
 class UCameraComponent;
 class UCrimsonRhythmCombatComponent;
@@ -98,6 +99,15 @@ public:
 	UFUNCTION(BlueprintPure, Category = "CrimsonZero|Interaction")
 	ACrimsonCollectibleActor* GetNearbyShrine() const { return NearbyShrine.Get(); }
 
+	UFUNCTION(BlueprintCallable, Category = "CrimsonZero|Interaction")
+	void SetNearbyLore(ACrimsonLoreActor* Lore);
+
+	UFUNCTION(BlueprintPure, Category = "CrimsonZero|Interaction")
+	ACrimsonLoreActor* GetNearbyLore() const { return NearbyLore.Get(); }
+
+	UFUNCTION(BlueprintCallable, Category = "CrimsonZero|Movement")
+	void StartAutoWalk(float DurationSeconds = 2.5f);
+
 	UPROPERTY(VisibleAnywhere, BlueprintReadOnly, Category = "CrimsonZero|Camera")
 	TObjectPtr<USpringArmComponent> CameraBoom;
 
@@ -165,7 +175,9 @@ protected:
 
 	TWeakObjectPtr<ACrimsonDoorPortalActor> NearbyDoor;
 	TWeakObjectPtr<ACrimsonCollectibleActor> NearbyShrine;
+	TWeakObjectPtr<ACrimsonLoreActor> NearbyLore;
 	ELocomotionAnimState CurrentAnimState = ELocomotionAnimState::Idle;
+	float AutoWalkRemaining = 0.0f;
 
 	float WeaponSwingTimer = 0.0f;
 	float WeaponSwingDuration = 0.28f;

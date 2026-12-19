@@ -8,8 +8,8 @@
  *
  * In-game Slate HUD displaying Hero + Zone + Shards/Defeated, Boss HP Bar,
  * Style Rank + Track, Player HP/Resonance bars, Awakening badge, Telegraph Sight
- * banner, Defeat overlay, Trial Victory banner, Hit Grade popup, [E] prompt,
- * and controls bar.
+ * banner, Wave Announcement banner, Defeat overlay, End-of-Trial Summary overlay,
+ * Hit Grade popup, [E] prompt, and controls bar.
  */
 class CRIMSONZERO_API SCrimsonPlayHUDWidget : public SCompoundWidget
 {
@@ -29,8 +29,12 @@ public:
 		, _ResonanceText(FText::FromString(TEXT("RES 50 / 100")))
 		, _AwakeningBadgeVisibility(EVisibility::Collapsed)
 		, _TelegraphBannerVisibility(EVisibility::Collapsed)
+		, _WaveBannerText(FText::GetEmpty())
+		, _WaveBannerVisibility(EVisibility::Collapsed)
 		, _DefeatOverlayVisibility(EVisibility::Collapsed)
 		, _VictoryTitleText(FText::GetEmpty())
+		, _VictoryDetailsText(FText::GetEmpty())
+		, _VictoryNewHighScoreVisibility(EVisibility::Collapsed)
 		, _VictoryBannerVisibility(EVisibility::Collapsed)
 		, _HitPopupText(FText::GetEmpty())
 		, _HitPopupVisibility(EVisibility::Collapsed)
@@ -51,8 +55,12 @@ public:
 		SLATE_ATTRIBUTE(FText, ResonanceText)
 		SLATE_ATTRIBUTE(EVisibility, AwakeningBadgeVisibility)
 		SLATE_ATTRIBUTE(EVisibility, TelegraphBannerVisibility)
+		SLATE_ATTRIBUTE(FText, WaveBannerText)
+		SLATE_ATTRIBUTE(EVisibility, WaveBannerVisibility)
 		SLATE_ATTRIBUTE(EVisibility, DefeatOverlayVisibility)
 		SLATE_ATTRIBUTE(FText, VictoryTitleText)
+		SLATE_ATTRIBUTE(FText, VictoryDetailsText)
+		SLATE_ATTRIBUTE(EVisibility, VictoryNewHighScoreVisibility)
 		SLATE_ATTRIBUTE(EVisibility, VictoryBannerVisibility)
 		SLATE_ATTRIBUTE(FText, HitPopupText)
 		SLATE_ATTRIBUTE(EVisibility, HitPopupVisibility)
@@ -77,8 +85,12 @@ private:
 	TAttribute<FText> ResonanceTextAttr;
 	TAttribute<EVisibility> AwakeningBadgeVisibilityAttr;
 	TAttribute<EVisibility> TelegraphBannerVisibilityAttr;
+	TAttribute<FText> WaveBannerTextAttr;
+	TAttribute<EVisibility> WaveBannerVisibilityAttr;
 	TAttribute<EVisibility> DefeatOverlayVisibilityAttr;
 	TAttribute<FText> VictoryTitleTextAttr;
+	TAttribute<FText> VictoryDetailsTextAttr;
+	TAttribute<EVisibility> VictoryNewHighScoreVisibilityAttr;
 	TAttribute<EVisibility> VictoryBannerVisibilityAttr;
 	TAttribute<FText> HitPopupTextAttr;
 	TAttribute<EVisibility> HitPopupVisibilityAttr;

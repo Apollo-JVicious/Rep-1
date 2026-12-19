@@ -1,6 +1,15 @@
 # Crimson Zero — Project Bible (Unified Canon & Architecture)
 
-> **Target Engine:** Unreal Engine 5.8 (`UE_5.8`) | **Target Hardware:** Windows DX12 (AMD Ryzen 7 9800X3D, Radeon RX 7800 XT 16GB VRAM)
+> **Target Engine:** Unreal Engine 5.8 (`UE_5.8`) | **Target Hardware:** Windows DX12 (AMD Ryzen 7 9800X3D, Radeon RX 7800 XT 16GB VRAM) | **Release:** `v1.0`
+
+---
+
+## v1.0 Shipped Vertical Slice Summary
+- **Playable Maps (`Content/Maps/`):** `L_TitleScreen`, `L_Zero_Academy` (Zero's Room 9 → 160m × 160m Lumeris Academy courtyard), and `L_Aria_Forest` (Aria's notched-log cabin → 600m × 600m Crimson Forest valley).
+- **Combat & Encounters:** Light Rhythm Strike (`LMB`/`F`), Heavy Crimson Cleave (`RMB`/`Q`), Rhythm Dash (`Ctrl`/`C`), Zero's `0.5s` Telegraph Sight + Mana-Cancellation Counter (`RMB`/`Q`), Aria's Crimson Awakening (`R`), and 3-Wave Escalating Rhythm Arena Trials culminating in `Rift Warden` and `Crimson Grove Guardian`.
+- **Persistence, Lore & UI:** `UCrimsonZeroSaveGame` (`CrimsonZeroSlot.sav` for Shards, Best Ranks, High Scores, `Lore 0/6..6/6`, Audio/Graphics settings), 6 `ACrimsonLoreActor` pedestals (`SM_Lore_Pedestal`), `SCrimsonLoreOverlayWidget`, and `SCrimsonPauseMenuWidget` (`Esc`/`P`).
+- **Audio & VFX:** `1.2s` smooth dual-`AudioComponent` crossfades across `96` (`Title`/`Exploration`), `104` (`Forest`), `128` (`Combat`), and `140` (`Boss`) BPM tracks + 5 UE 5.8 Niagara systems (`Content/VFX/`).
+- **Packaging:** Verified standalone Windows build (`Dist\Windows\CrimsonZero.exe` via `RunUAT.bat BuildCookRun`) + UE 5.8 Editor quick-launcher (`Launch_CrimsonZero_UE5.bat`).
 
 ---
 

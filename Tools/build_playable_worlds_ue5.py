@@ -743,6 +743,50 @@ def _spawn_ambient_vfx(
     act.set_editor_property("LightRadius", float(radius))
 
 
+def _spawn_lore_actor(
+    label: str,
+    mesh: unreal.StaticMesh | None,
+    loc: tuple[float, float, float],
+    yaw: float = 0.0,
+    lore_id: str = "",
+    lore_title: str = "",
+    lore_body: str = "",
+    is_portal: bool = False,
+    target_map: str = "",
+    interact_prompt: str = "",
+    light_color: tuple[float, float, float] = (0.25, 0.85, 1.0),
+) -> None:
+    lore_cls = unreal.load_class(None, "/Script/CrimsonZero.CrimsonLoreActor")
+    if lore_cls is None:
+        return
+    act = unreal.EditorLevelLibrary.spawn_actor_from_class(
+        lore_cls, unreal.Vector(*loc), _rot(pitch=0.0, yaw=yaw, roll=0.0)
+    )
+    act.set_actor_label(label)
+    if lore_id:
+        act.set_editor_property("LoreId", lore_id)
+    if lore_title:
+        act.set_editor_property("LoreTitle", lore_title)
+    if lore_body:
+        act.set_editor_property("LoreBody", lore_body)
+    act.set_editor_property("bIsFastTravelPortal", is_portal)
+    if target_map:
+        act.set_editor_property("TargetMapPath", target_map)
+    if interact_prompt:
+        act.set_editor_property("InteractPrompt", interact_prompt)
+    if mesh:
+        act.get_editor_property("PedestalMesh").set_static_mesh(mesh)
+    beacon = act.get_editor_property("BeaconLight")
+    if beacon is not None:
+        beacon.set_editor_property("mobility", unreal.ComponentMobility.MOVABLE)
+        beacon.set_editor_property("intensity_units", unreal.LightUnits.LUMENS)
+        beacon.set_editor_property("intensity", 600.0)
+        beacon.set_editor_property(
+            "light_color",
+            unreal.Color(int(light_color[0] * 255), int(light_color[1] * 255), int(light_color[2] * 255), 255),
+        )
+
+
 def _spawn_box(
     loc: tuple[float, float, float],
     size_cm: tuple[float, float, float],
@@ -1109,6 +1153,37 @@ def build_zero_academy_map(assets: dict[str, unreal.Object], mats: dict[str, unr
         is_shrine=True, shrine_prompt="Activate Academy Trial Shrine (Heal & Reset Wave)", scale=0.32, glow_color=(0.3, 0.95, 1.0),
     )
 
+    # 3 Lore Pedestals + 1 Fast-Travel Portal
+    sm_pedestal = assets.get("SM_Lore_Pedestal")
+    sm_portal = assets.get("SM_Waystone_Portal")
+    _spawn_lore_actor(
+        "Lore_Academy_01", sm_pedestal, (240, -100, 0), yaw=-90.0,
+        lore_id="ACADEMY_01",
+        lore_title="Room 9 — The Rank None Dossier",
+        lore_body="Zero's combat evaluation remains sealed by the Lumeris High Council. Though his mana signature registers as Rank None, his precision timing allows him to sever enemy spell-forms mid-cast.",
+        interact_prompt="Press [E] — Read Room 9 Dossier",
+    )
+    _spawn_lore_actor(
+        "Lore_Academy_02", sm_pedestal, (380, 1050, 0), yaw=-90.0,
+        lore_id="ACADEMY_02",
+        lore_title="Lumeris Sky-Strings & Mana Cancellation",
+        lore_body="The luminous sky-strings suspended above the Grand Courtyard stabilize the Academy's rift wards. Striking an enemy during their crimson telegraph window triggers a resonant Mana-Cancellation Counter.",
+        interact_prompt="Press [E] — Read Sky-Strings Codex",
+    )
+    _spawn_lore_actor(
+        "Lore_Academy_03", sm_pedestal, (520, 2550, -220), yaw=-90.0,
+        lore_id="ACADEMY_03",
+        lore_title="Echoes of the Crimson Sword",
+        lore_body="Reports from the outer Crimson Forest speak of a scarlet blade that resonates with combat rhythm. When its bearer's Resonance peaks, the weapon awakens in pure crimson flame.",
+        interact_prompt="Press [E] — Read Crimson Sword Archive",
+    )
+    _spawn_lore_actor(
+        "Portal_Academy_To_Forest", sm_portal, (980, 3650, -220), yaw=-90.0,
+        is_portal=True, target_map="/Game/Maps/L_Aria_Forest",
+        interact_prompt="Press [E] — Fast Travel to Crimson Forest",
+        light_color=(1.0, 0.45, 0.16),
+    )
+
     spire_coords = [
         (-4200, 3600), (4200, 3600), (-5500, 7600), (5500, 7600),
         (-5500, 11800), (5500, 11800), (-3800, 15200), (3800, 15200),
@@ -1218,6 +1293,40 @@ def build_aria_forest_map(assets: dict[str, unreal.Object], mats: dict[str, unre
     _spawn_collectible(
         "Forest_Waystone_Shrine", sm_shard, (-240, 880, 30),
         is_shrine=True, shrine_prompt="Activate Forest Waystone Shrine (Heal & Reset Wave)", scale=1.8, glow_color=(1.0, 0.42, 0.14),
+    )
+
+    # 3 Lore Pedestals + 1 Fast-Travel Portal
+    sm_pedestal = assets.get("SM_Lore_Pedestal")
+    sm_portal = assets.get("SM_Waystone_Portal")
+    _spawn_lore_actor(
+        "Lore_Forest_01", sm_pedestal, (220, 200, cz), yaw=-110.0,
+        lore_id="FOREST_01",
+        lore_title="Aria's Field Notes — The Crimson Amulet",
+        lore_body="Day 14: The Crimson Amulet pulses faster whenever the Rift Stalkers gather near the old stone arches. Keeping on the beat charges Resonance far quicker than brute force.",
+        interact_prompt="Press [E] — Read Aria's Field Notes",
+        light_color=(1.0, 0.55, 0.22),
+    )
+    _spawn_lore_actor(
+        "Lore_Forest_02", sm_pedestal, (380, 1050, 0), yaw=-90.0,
+        lore_id="FOREST_02",
+        lore_title="The Awakened Blade",
+        lore_body="When Resonance exceeds sixty percent, pressing [R] unleashes Crimson Awakening—transforming Aria's blade, amplifying her speed, and tearing through staggered foes.",
+        interact_prompt="Press [E] — Read Awakened Blade Chronicle",
+        light_color=(1.0, 0.42, 0.18),
+    )
+    _spawn_lore_actor(
+        "Lore_Forest_03", sm_pedestal, (-520, 2100, 0), yaw=65.0,
+        lore_id="FOREST_03",
+        lore_title="Where the Forest Meets the Rift",
+        lore_body="Beneath the Crimson Grove's golden canopy, ancient waystones still link directly to Lumeris Academy's Grand Courtyard—waiting for a resonance-attuned traveler.",
+        interact_prompt="Press [E] — Read Ancient Waystone Inscription",
+        light_color=(1.0, 0.60, 0.20),
+    )
+    _spawn_lore_actor(
+        "Portal_Forest_To_Academy", sm_portal, (880, 2350, 0), yaw=-90.0,
+        is_portal=True, target_map="/Game/Maps/L_Zero_Academy",
+        interact_prompt="Press [E] — Fast Travel to Lumeris Academy",
+        light_color=(0.25, 0.85, 1.0),
     )
 
     _spawn_sm(assets.get("SM_Ancient_Ruin_Arch"), (-800, 2200, 0), rot=(0, 25, 0))

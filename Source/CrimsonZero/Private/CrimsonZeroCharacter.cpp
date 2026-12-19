@@ -10,6 +10,7 @@
 #include "CrimsonCollectibleActor.h"
 #include "CrimsonDoorPortalActor.h"
 #include "CrimsonEnemyActor.h"
+#include "CrimsonLoreActor.h"
 #include "CrimsonRhythmCombatComponent.h"
 #include "CrimsonZeroPlayerController.h"
 #include "DitherOcclusionComponent.h"
@@ -219,6 +220,12 @@ void ACrimsonZeroCharacter::Tick(float DeltaTime)
 	{
 		DashRemaining = FMath::Max(0.0f, DashRemaining - DeltaTime);
 		AddActorWorldOffset(DashDirection * 1100.0f * DeltaTime, true);
+	}
+
+	if (AutoWalkRemaining > 0.0f)
+	{
+		AutoWalkRemaining = FMath::Max(0.0f, AutoWalkRemaining - DeltaTime);
+		AddMovementInput(GetActorForwardVector(), 1.0f);
 	}
 
 	// Aria Crimson Awakening drain
@@ -566,7 +573,11 @@ void ACrimsonZeroCharacter::PerformHeavyCleave()
 			UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, CleaveVFX, GetActorLocation());
 		}
 
-		if (USoundBase* CleaveSound = LoadObject<USoundBase>(nullptr, TEXT("/Game/Audio/SFX/Combat/SFX_Combat_Cleave_01")))
+		if (USoundBase* ParrySound = LoadObject<USoundBase>(nullptr, TEXT("/Game/Audio/SFX/Abilities/SFX_Ability_CounterParry_01")))
+		{
+			UGameplayStatics::PlaySoundAtLocation(this, ParrySound, GetActorLocation());
+		}
+		else if (USoundBase* CleaveSound = LoadObject<USoundBase>(nullptr, TEXT("/Game/Audio/SFX/Combat/SFX_Combat_Cleave_01")))
 		{
 			UGameplayStatics::PlaySoundAtLocation(this, CleaveSound, GetActorLocation());
 		}
@@ -761,23 +772,30 @@ void ACrimsonZeroCharacter::UpdateWeaponSocketTransform(bool bDrawn)
 
 	WeaponAttachmentMesh->SetAbsolute(false, false, true);
 
+	const FName SocketName = bDrawn ? FName("hand_r") : FName("spine_03");
+	WeaponAttachmentMesh->AttachToComponent(GetMesh(), KeepWorldScaleRules, SocketName);
+	WeaponAttachmentMesh->SetWorldScale3D(FVector(1.0f));
+
+	const FVector SockScale = GetMesh()->GetSocketTransform(SocketName, RTS_World).GetScale3D();
+	const FVector InvScale(
+		FMath::IsNearlyZero(SockScale.X) ? 1.0f : (1.0f / SockScale.X),
+		FMath::IsNearlyZero(SockScale.Y) ? 1.0f : (1.0f / SockScale.Y),
+		FMath::IsNearlyZero(SockScale.Z) ? 1.0f : (1.0f / SockScale.Z));
+
 	if (bDrawn)
 	{
-		WeaponAttachmentMesh->AttachToComponent(GetMesh(), KeepWorldScaleRules, FName("hand_r"));
-		WeaponAttachmentMesh->SetWorldScale3D(FVector(1.0f));
-
 		if (CurrentHero == ECrimsonHeroId::Zero)
 		{
 			BaseWeaponDrawnRotation = FRotator(-70.0f, 15.0f, 0.0f);
 			// Grip SM_Zero_BoStaff at its brass center wrap (~92 cm from bottom tip)
-			const FVector GripOffset = BaseWeaponDrawnRotation.RotateVector(FVector(0.0f, 0.0f, 92.0f));
-			BaseWeaponDrawnLocation = -GripOffset;
+			const FVector DesiredCm = -BaseWeaponDrawnRotation.RotateVector(FVector(0.0f, 0.0f, 92.0f));
+			BaseWeaponDrawnLocation = DesiredCm * InvScale;
 		}
 		else
 		{
 			BaseWeaponDrawnRotation = FRotator(-80.0f, 10.0f, 0.0f);
-			const FVector GripOffset = BaseWeaponDrawnRotation.RotateVector(FVector(0.0f, 0.0f, 10.0f));
-			BaseWeaponDrawnLocation = -GripOffset;
+			const FVector DesiredCm = -BaseWeaponDrawnRotation.RotateVector(FVector(0.0f, 0.0f, 12.0f));
+			BaseWeaponDrawnLocation = DesiredCm * InvScale;
 		}
 
 		WeaponAttachmentMesh->SetRelativeLocation(BaseWeaponDrawnLocation);
@@ -785,21 +803,20 @@ void ACrimsonZeroCharacter::UpdateWeaponSocketTransform(bool bDrawn)
 	}
 	else
 	{
-		WeaponAttachmentMesh->AttachToComponent(GetMesh(), KeepWorldScaleRules, FName("spine_03"));
-		WeaponAttachmentMesh->SetWorldScale3D(FVector(1.0f));
-
 		if (CurrentHero == ECrimsonHeroId::Zero)
 		{
 			// Centered diagonally across upper back behind hoodie
 			const FRotator StowedRot(-90.0f, 0.0f, 35.0f);
-			WeaponAttachmentMesh->SetRelativeLocation(FVector(-88.0f, 18.0f, -16.0f));
+			const FVector DesiredCm = FVector(-14.0f, -16.0f, 0.0f) - StowedRot.RotateVector(FVector(0.0f, 0.0f, 92.0f));
+			WeaponAttachmentMesh->SetRelativeLocation(DesiredCm * InvScale);
 			WeaponAttachmentMesh->SetRelativeRotation(StowedRot);
 		}
 		else
 		{
 			// Sword strapped diagonally across Aria's back with hilt above right shoulder
 			const FRotator StowedRot(-90.0f, 0.0f, 32.0f);
-			WeaponAttachmentMesh->SetRelativeLocation(FVector(-20.0f, 16.0f, -15.0f));
+			const FVector DesiredCm = FVector(-14.0f, -15.0f, 0.0f) - StowedRot.RotateVector(FVector(0.0f, 0.0f, 50.0f));
+			WeaponAttachmentMesh->SetRelativeLocation(DesiredCm * InvScale);
 			WeaponAttachmentMesh->SetRelativeRotation(StowedRot);
 		}
 	}
@@ -822,6 +839,16 @@ void ACrimsonZeroCharacter::SetNearbyDoor(ACrimsonDoorPortalActor* Door)
 void ACrimsonZeroCharacter::SetNearbyShrine(ACrimsonCollectibleActor* Shrine)
 {
 	NearbyShrine = Shrine;
+}
+
+void ACrimsonZeroCharacter::SetNearbyLore(ACrimsonLoreActor* Lore)
+{
+	NearbyLore = Lore;
+}
+
+void ACrimsonZeroCharacter::StartAutoWalk(float DurationSeconds)
+{
+	AutoWalkRemaining = FMath::Max(0.0f, DurationSeconds);
 }
 
 void ACrimsonZeroCharacter::TriggerHitStop(float DurationSeconds)
@@ -901,6 +928,21 @@ void ACrimsonZeroCharacter::HandleInteract()
 {
 	if (bIsDefeated)
 	{
+		return;
+	}
+
+	if (ACrimsonZeroPlayerController* PC = Cast<ACrimsonZeroPlayerController>(GetController()))
+	{
+		if (PC->IsLoreOverlayOpen())
+		{
+			PC->CloseLoreOverlay();
+			return;
+		}
+	}
+
+	if (ACrimsonLoreActor* Lore = NearbyLore.Get())
+	{
+		Lore->Interact(this);
 		return;
 	}
 

@@ -1211,6 +1211,55 @@ def build_shared_kit() -> None:
     obj = make_obj_from_bm("SM_Distant_MountainRing", bm, [m_moss, ("M_ForestGround", (0.16, 0.25, 0.12, 1.0))])
     finalize_and_export([obj], SHARED_DIR / "SM_Distant_MountainRing.fbx", ground_z=False, uv_scale=0.02, smooth=True)
 
+    # 6. SM_Lore_Pedestal (carved stone/wood lectern with open glowing grimoire/journal)
+    reset_scene()
+    bm = bmesh.new()
+    m_stone = ("M_Limestone", (0.72, 0.68, 0.60, 1.0))
+    m_oak = ("M_OakWood", (0.28, 0.16, 0.09, 1.0))
+    m_paper = ("M_Parchment", (0.85, 0.80, 0.68, 1.0))
+    m_crimson = ("M_CrimsonFabric", (0.55, 0.06, 0.09, 1.0))
+    add_cylinder(bm, 0.44, 0.38, 0.16, segments=8, center=(0, 0, 0.08), mat_idx=0)
+    add_cylinder(bm, 0.32, 0.26, 0.14, segments=8, center=(0, 0, 0.23), mat_idx=1)
+    add_cylinder(bm, 0.14, 0.12, 0.82, segments=8, center=(0, 0, 0.71), mat_idx=2)
+    add_cylinder(bm, 0.18, 0.18, 0.08, segments=8, center=(0, 0, 1.08), mat_idx=3)
+    # Slanted lectern desk (-22 deg pitch around X)
+    add_box(bm, (0.72, 0.50, 0.06), center=(0, 0, 1.16), rot_deg=(-22, 0, 0), mat_idx=2)
+    add_box(bm, (0.74, 0.04, 0.09), center=(0, -0.23, 1.08), rot_deg=(-22, 0, 0), mat_idx=3)
+    # Open glowing grimoire on lectern
+    add_box(bm, (0.54, 0.36, 0.03), center=(0, 0.01, 1.20), rot_deg=(-22, 0, 0), mat_idx=5)
+    add_box(bm, (0.23, 0.32, 0.035), center=(-0.12, 0.01, 1.23), rot_deg=(-22, -10, 0), mat_idx=4)
+    add_box(bm, (0.23, 0.32, 0.035), center=(0.12, 0.01, 1.23), rot_deg=(-22, 10, 0), mat_idx=4)
+    add_box(bm, (0.36, 0.22, 0.015), center=(0, 0.01, 1.25), rot_deg=(-22, 0, 0), mat_idx=6)
+    obj = make_obj_from_bm("SM_Lore_Pedestal", bm, [m_slate, m_stone, m_oak, m_gold, m_paper, m_crimson, m_cyan])
+    finalize_and_export([obj], SHARED_DIR / "SM_Lore_Pedestal.fbx")
+
+    # 7. SM_Waystone_Portal (carved stone archway rune portal with glowing crystal core)
+    reset_scene()
+    bm = bmesh.new()
+    add_box(bm, (3.1, 1.2, 0.26), center=(0, 0, 0.13), mat_idx=0)
+    add_box(bm, (2.7, 0.96, 0.20), center=(0, 0, 0.36), mat_idx=1)
+    for sx in (-1.05, 1.05):
+        add_box(bm, (0.48, 0.56, 2.35), center=(sx, 0, 1.62), mat_idx=1)
+        add_box(bm, (0.54, 0.62, 0.14), center=(sx, 0, 1.15), mat_idx=2)
+        add_box(bm, (0.54, 0.62, 0.14), center=(sx, 0, 2.75), mat_idx=2)
+    # Pointed arch voussoirs & keystone
+    for i in range(6):
+        t = i / 5.0
+        ang = math.radians(15 + t * 60)
+        x = -1.05 + math.cos(ang) * 1.05
+        z = 2.80 + math.sin(ang) * 0.98
+        add_box(bm, (0.42, 0.54, 0.44), center=(x, 0, z), rot_deg=(0, -math.degrees(ang), 0), mat_idx=1)
+        add_box(bm, (0.42, 0.54, 0.44), center=(-x, 0, z), rot_deg=(0, math.degrees(ang), 0), mat_idx=1)
+    add_box(bm, (0.40, 0.64, 0.52), center=(0, 0, 3.82), mat_idx=0)
+    # Glowing crystal core & portal energy ring
+    add_cylinder(bm, 0.02, 0.32, 0.72, segments=6, center=(0, 0, 1.62), mat_idx=3)
+    add_cylinder(bm, 0.32, 0.02, 0.76, segments=6, center=(0, 0, 2.36), mat_idx=3)
+    for i in range(20):
+        a0 = (i / 20) * math.tau
+        add_box(bm, (0.24, 0.06, 0.06), center=(math.cos(a0) * 0.74, 0, 1.98 + math.sin(a0) * 0.74), rot_deg=(0, math.degrees(a0), 0), mat_idx=2)
+    obj = make_obj_from_bm("SM_Waystone_Portal", bm, [m_slate, m_stone, m_gold, m_cyan])
+    finalize_and_export([obj], SHARED_DIR / "SM_Waystone_Portal.fbx")
+
 
 def main() -> None:
     print("[Wave1A] Exporting Hair Static Meshes...")

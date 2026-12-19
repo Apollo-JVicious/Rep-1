@@ -2,12 +2,24 @@
 
 Unified Unreal Engine 5.8 (`UE_5.8`) repository for **Crimson Zero**, combining modular rhythm hack-and-slash combat, custom GPU PBD/electrostatic hair physics, Quartz + MetaSounds adaptive music, and camera dither occlusion.
 
-## Play Now (UE 5.8 Standalone / PIE)
-1. **Launch directly from Windows Explorer or PowerShell:**
+## Play Now (v1.0 — Standalone Windows Build or UE 5.8 Editor)
+1. **Option A — Standalone Packaged Windows Build (`Dist\Windows\CrimsonZero.exe`):**
+   - If you have packaged the standalone build locally (via `RunUAT.bat BuildCookRun -project="$PWD\CrimsonZero.uproject" -platform=Win64 -configuration=Development -cook -allmaps -build -stage -pak -archive -archivedirectory="$PWD\Dist"`), launch directly:
+     ```powershell
+     .\Dist\Windows\CrimsonZero.exe -ResX=1920 -ResY=1080 -windowed
+     ```
+2. **Option B — UE 5.8 Editor Quick-Launcher (`Launch_CrimsonZero_UE5.bat`):**
    ```powershell
    .\Launch_CrimsonZero_UE5.bat
    ```
-   This opens `/Game/Maps/L_TitleScreen` in standalone mode (`1920x1080` windowed).
+   This opens `/Game/Maps/L_TitleScreen` in standalone `-game` mode (`1920x1080` windowed).
+3. **v1.0 Feature Highlights:**
+   - **Persistent Save System (`CrimsonZeroSlot.sav`):** Saves collected Resonance Shards, Best Style Ranks & High Scores per world, discovered **Lore Codex (`Lore 0/6..6/6`)**, and Audio/Graphics settings.
+   - **3-Wave Escalating Rhythm Arena Trials:** Progressive waves in both Lumeris Academy and Crimson Forest culminating in Mini-Bosses (`Rift Warden` & `Crimson Grove Guardian`), Trial Shrines, and the **Trial Victory Banner** (`SFX_UI_VictoryFanfare_01`).
+   - **6 Interactive Lore Pedestals (`SM_Lore_Pedestal`) & Waystone Portals (`SM_Waystone_Portal`):** Press `E` to read world lore (`SCrimsonLoreOverlayWidget`) or travel between realms.
+   - **Pause & Settings Menu (`Esc` / `P`):** Adjust Master/Music/SFX volume and Graphics presets, restart trials, or return to the Title Screen.
+   - **`1.2s` Smooth Dual-AudioComponent Crossfades:** Seamless transitions across `96` (`Title` / `Exploration`), `104` (`Forest`), `128` (`Combat`), and `140` (`Boss`) BPM tracks.
+   - *(See [`RELEASE_NOTES_v1.0.md`](RELEASE_NOTES_v1.0.md) for the full v1.0 changelog.)*
 2. **Playable Worlds (v0.3 High-Fidelity World):**
    - **Title Screen (`/Game/Maps/L_TitleScreen`):** Twilight-gold diorama featuring Zero & Aria in natural walk poses (built-in sculpted hair), branching trees, stained-glass spire, granite boulder, campfire, Slate Title UI, and `MUS_Title_96BPM_Am_Main`. Press `1` (or click **Play Zero**) or `2` (or click **Play Aria**).
    - **Zero's Room 9 → Lumeris Academy (`/Game/Maps/L_Zero_Academy`):** Start inside Zero's vaulted Room 9 with oak planks, crimson-gold tapestry, ashlar walls, sconces, banners, and Bo Staff; walk to the oak door and press `E` to swing it open onto the grand terrace overlooking the 160m × 160m courtyard, central fountain, stone balustrades, flying-buttress stained-glass spires, double-helix mana sky-strings, **4 Rift Sentinels**, the **Rift Warden** Mini-Boss, **8 Resonance Shards**, and an **Academy Trial Shrine**.
@@ -32,7 +44,7 @@ Unified Unreal Engine 5.8 (`UE_5.8`) repository for **Crimson Zero**, combining 
    - **Telegraph Sight & Mini-Bosses:** Enemies and Mini-Bosses (`Rift Warden`, `Crimson Grove Guardian`) project an expanding `0.65s` rune ring (`SM_Telegraph_Ring`) before striking.
    - **Resonance Shards & Trial Shrines:** Collect Resonance Shards (`+15 HP`, `+25 Resonance`, `+100 Style`) or press `E` at a Trial Shrine to restore full HP/Resonance and reset the wave.
    - **Automatic Music Escalation:** Transitions automatically between `MUS_Exploration_96BPM_Am_Base` / `MUS_Forest_104BPM_Em_Base` (out of combat), `MUS_Combat_128BPM_Dm_Base` (engaged enemies), and `MUS_Boss_140BPM_Fsm_Base` (engaged Mini-Boss).
-6. **Controls:**
+7. **Controls:**
    - **Move:** `W A S D` / Arrow Keys
    - **Camera:** Mouse
    - **Sprint:** `Left Shift`
@@ -41,8 +53,9 @@ Unified Unreal Engine 5.8 (`UE_5.8`) repository for **Crimson Zero**, combining 
    - **Heavy Crimson Cleave / Mana-Cancellation Counter:** `Right Mouse Button` or `Q`
    - **Rhythm Dash:** `Left Ctrl` or `C`
    - **Crimson Awakening (Aria):** `R`
-   - **Open Door / Activate Trial Shrine:** `E`
+   - **Interact (Door / Lore Pedestal / Trial Shrine / Waystone Portal):** `E`
    - **Switch World (Academy ↔ Forest):** `Tab`
+   - **Pause / Settings Menu:** `Esc` or `P`
    - **Return to Title Screen:** `F9` or `BackSpace`
    - **Quick-Start (on Title Screen):** `1` (Zero / Academy) or `2` (Aria / Forest)
 7. **Custom Music Tracks (`Content/Audio/CustomDropIn/`):**

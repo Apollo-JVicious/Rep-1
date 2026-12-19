@@ -49,3 +49,6 @@ AudioMasters_Local/
 
 # Unreal project backups
 *.uproject.bak
+
+# Standalone packaged Windows builds
+Dist/

@@ -74,20 +74,26 @@ void ACrimsonCollectibleActor::ActivateShrine(ACrimsonZeroCharacter* Activator)
 
 	Activator->AddResources(Activator->MaxHealth, Activator->MaxResonance);
 
-	for (TActorIterator<ACrimsonEnemyActor> It(GetWorld()); It; ++It)
-	{
-		It->ResetEnemy();
-	}
-
 	if (ACrimsonZeroPlayerController* PC = Cast<ACrimsonZeroPlayerController>(Activator->GetController()))
 	{
-		PC->NotifyWaveReset();
-		PC->ShowHitGradePopup(TEXT("TRIAL SHRINE ACTIVATED!"));
+		PC->StartThreeWaveTrial();
+		PC->ShowHitGradePopup(TEXT("3-WAVE TRIAL STARTED!"));
+	}
+	else
+	{
+		for (TActorIterator<ACrimsonEnemyActor> It(GetWorld()); It; ++It)
+		{
+			It->ResetEnemy();
+		}
 	}
 
-	if (USoundBase* ChimeSound = LoadObject<USoundBase>(nullptr, TEXT("/Game/Audio/SFX/Environment/SFX_Env_DoorOpen_01")))
+	if (USoundBase* ChimeSound = LoadObject<USoundBase>(nullptr, TEXT("/Game/Audio/SFX/Abilities/SFX_Ability_ShardPickup_01")))
 	{
 		UGameplayStatics::PlaySoundAtLocation(this, ChimeSound, GetActorLocation());
+	}
+	else if (USoundBase* FallbackSound = LoadObject<USoundBase>(nullptr, TEXT("/Game/Audio/SFX/Environment/SFX_Env_DoorOpen_01")))
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, FallbackSound, GetActorLocation());
 	}
 }
 
@@ -133,9 +139,13 @@ void ACrimsonCollectibleActor::HandleBeginOverlap(
 		PC->ShowHitGradePopup(TEXT("SHARD +100 STYLE"));
 	}
 
-	if (USoundBase* PickupSound = LoadObject<USoundBase>(nullptr, TEXT("/Game/Audio/SFX/Environment/SFX_Env_DoorOpen_01")))
+	if (USoundBase* PickupSound = LoadObject<USoundBase>(nullptr, TEXT("/Game/Audio/SFX/Abilities/SFX_Ability_ShardPickup_01")))
 	{
 		UGameplayStatics::PlaySoundAtLocation(this, PickupSound, GetActorLocation());
+	}
+	else if (USoundBase* FallbackSound = LoadObject<USoundBase>(nullptr, TEXT("/Game/Audio/SFX/Environment/SFX_Env_DoorOpen_01")))
+	{
+		UGameplayStatics::PlaySoundAtLocation(this, FallbackSound, GetActorLocation());
 	}
 
 	VisualMesh->SetVisibility(false);

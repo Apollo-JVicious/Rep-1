@@ -24,8 +24,12 @@ void SCrimsonPlayHUDWidget::Construct(const FArguments& InArgs)
 	ResonanceTextAttr = InArgs._ResonanceText;
 	AwakeningBadgeVisibilityAttr = InArgs._AwakeningBadgeVisibility;
 	TelegraphBannerVisibilityAttr = InArgs._TelegraphBannerVisibility;
+	WaveBannerTextAttr = InArgs._WaveBannerText;
+	WaveBannerVisibilityAttr = InArgs._WaveBannerVisibility;
 	DefeatOverlayVisibilityAttr = InArgs._DefeatOverlayVisibility;
 	VictoryTitleTextAttr = InArgs._VictoryTitleText;
+	VictoryDetailsTextAttr = InArgs._VictoryDetailsText;
+	VictoryNewHighScoreVisibilityAttr = InArgs._VictoryNewHighScoreVisibility;
 	VictoryBannerVisibilityAttr = InArgs._VictoryBannerVisibility;
 	HitPopupTextAttr = InArgs._HitPopupText;
 	HitPopupVisibilityAttr = InArgs._HitPopupVisibility;
@@ -96,7 +100,7 @@ void SCrimsonPlayHUDWidget::Construct(const FArguments& InArgs)
 			]
 		]
 
-		// Top-Center: Boss HP Bar + Telegraph Sight Focus Banner
+		// Top-Center: Boss HP Bar + Telegraph Sight Focus Banner + Wave Banner
 		+ SOverlay::Slot()
 		.HAlign(HAlign_Center)
 		.VAlign(VAlign_Top)
@@ -139,6 +143,23 @@ void SCrimsonPlayHUDWidget::Construct(const FArguments& InArgs)
 							]
 						]
 					]
+				]
+			]
+			+ SVerticalBox::Slot()
+			.AutoHeight()
+			.HAlign(HAlign_Center)
+			.Padding(0.0f, 10.0f, 0.0f, 0.0f)
+			[
+				SNew(SBorder)
+				.Visibility(WaveBannerVisibilityAttr)
+				.BorderImage(WhiteBrush)
+				.BorderBackgroundColor(FLinearColor(0.14f, 0.04f, 0.06f, 0.90f))
+				.Padding(FMargin(22.0f, 8.0f))
+				[
+					SNew(STextBlock)
+					.Text(WaveBannerTextAttr)
+					.Font(FCoreStyle::GetDefaultFontStyle("Bold", 15))
+					.ColorAndOpacity(GoldAccent)
 				]
 			]
 			+ SVerticalBox::Slot()
@@ -201,7 +222,7 @@ void SCrimsonPlayHUDWidget::Construct(const FArguments& InArgs)
 			]
 		]
 
-		// Center Overlay: Trial Victory Banner
+		// Center Overlay: End-of-Trial Summary Overlay
 		+ SOverlay::Slot()
 		.HAlign(HAlign_Center)
 		.VAlign(VAlign_Center)
@@ -209,8 +230,8 @@ void SCrimsonPlayHUDWidget::Construct(const FArguments& InArgs)
 			SNew(SBorder)
 			.Visibility(VictoryBannerVisibilityAttr)
 			.BorderImage(WhiteBrush)
-			.BorderBackgroundColor(FLinearColor(0.04f, 0.03f, 0.06f, 0.90f))
-			.Padding(FMargin(32.0f, 20.0f))
+			.BorderBackgroundColor(FLinearColor(0.04f, 0.03f, 0.06f, 0.92f))
+			.Padding(FMargin(36.0f, 24.0f))
 			[
 				SNew(SVerticalBox)
 				+ SVerticalBox::Slot()
@@ -228,8 +249,29 @@ void SCrimsonPlayHUDWidget::Construct(const FArguments& InArgs)
 				.Padding(0.0f, 6.0f, 0.0f, 0.0f)
 				[
 					SNew(STextBlock)
+					.Visibility(VictoryNewHighScoreVisibilityAttr)
+					.Text(FText::FromString(TEXT("★ NEW HIGH SCORE! ★")))
+					.Font(FCoreStyle::GetDefaultFontStyle("Bold", 14))
+					.ColorAndOpacity(CrimsonAccent)
+				]
+				+ SVerticalBox::Slot()
+				.AutoHeight()
+				.HAlign(HAlign_Center)
+				.Padding(0.0f, 8.0f, 0.0f, 0.0f)
+				[
+					SNew(STextBlock)
+					.Text(VictoryDetailsTextAttr)
+					.Font(FCoreStyle::GetDefaultFontStyle("Bold", 12))
+					.ColorAndOpacity(CyanAccent)
+				]
+				+ SVerticalBox::Slot()
+				.AutoHeight()
+				.HAlign(HAlign_Center)
+				.Padding(0.0f, 8.0f, 0.0f, 0.0f)
+				[
+					SNew(STextBlock)
 					.Text(FText::FromString(TEXT("Return to Shrine [E] to replay or [Tab] to switch hero")))
-					.Font(FCoreStyle::GetDefaultFontStyle("Regular", 12))
+					.Font(FCoreStyle::GetDefaultFontStyle("Regular", 11))
 					.ColorAndOpacity(SubtleText)
 				]
 			]
@@ -363,7 +405,7 @@ void SCrimsonPlayHUDWidget::Construct(const FArguments& InArgs)
 				.Padding(FMargin(16.0f, 6.0f))
 				[
 					SNew(STextBlock)
-					.Text(FText::FromString(TEXT("WASD: Move | Shift: Sprint | Space: Jump | LMB/F: Strike | RMB/Q: Cleave | Ctrl/C: Dash | R: Awaken | E: Interact | Tab: World | F9: Title")))
+					.Text(FText::FromString(TEXT("WASD: Move | Shift: Sprint | Space: Jump | LMB/F: Strike | RMB/Q: Cleave | Ctrl/C: Dash | R: Awaken | E: Interact | Tab: World | Esc/P: Pause")))
 					.Font(FCoreStyle::GetDefaultFontStyle("Regular", 10))
 					.ColorAndOpacity(SubtleText)
 				]

@@ -41,6 +41,7 @@ void ACrimsonEnemyActor::BeginPlay()
 	SpawnLocation = GetActorLocation();
 	SpawnRotation = GetActorRotation();
 	BaseBodyRelativeLocation = BodyMesh->GetRelativeLocation();
+	BaseMoveSpeedCmS = MoveSpeedCmS;
 	CurrentHealth = MaxHealth;
 	SetState(ECrimsonEnemyState::Idle);
 }
@@ -49,7 +50,7 @@ void ACrimsonEnemyActor::Tick(float DeltaTime)
 {
 	Super::Tick(DeltaTime);
 
-	if (CurrentState == ECrimsonEnemyState::Defeated)
+	if (!bWaveActive || CurrentState == ECrimsonEnemyState::Defeated)
 	{
 		return;
 	}
@@ -198,6 +199,8 @@ void ACrimsonEnemyActor::ForceTelegraph()
 
 void ACrimsonEnemyActor::ResetEnemy()
 {
+	bWaveActive = true;
+	MoveSpeedCmS = BaseMoveSpeedCmS;
 	SetActorLocation(SpawnLocation, false, nullptr, ETeleportType::TeleportPhysics);
 	SetActorRotation(SpawnRotation);
 	CurrentHealth = MaxHealth;
@@ -208,6 +211,23 @@ void ACrimsonEnemyActor::ResetEnemy()
 	BodyMesh->SetCollisionEnabled(ECollisionEnabled::QueryAndPhysics);
 	AuraLight->SetVisibility(true);
 	SetState(ECrimsonEnemyState::Idle);
+}
+
+void ACrimsonEnemyActor::SetWaveActive(bool bActive, float SpeedMultiplier)
+{
+	if (bActive)
+	{
+		ResetEnemy();
+		MoveSpeedCmS = BaseMoveSpeedCmS * SpeedMultiplier;
+	}
+	else
+	{
+		bWaveActive = false;
+		BodyMesh->SetVisibility(false);
+		BodyMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
+		TelegraphRingMesh->SetVisibility(false);
+		AuraLight->SetVisibility(false);
+	}
 }
 
 void ACrimsonEnemyActor::SetState(ECrimsonEnemyState NewState)
