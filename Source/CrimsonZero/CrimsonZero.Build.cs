@@ -17,6 +17,7 @@ public class CrimsonZero : ModuleRules
 			"SlateCore",
 			"UMG",
 			"AudioMixer",
+			"Niagara",
 			"CrimsonZeroCore",
 			"HairPhysics",
 			"AdaptiveMusic",

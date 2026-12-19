@@ -657,6 +657,64 @@ def _spawn_sm(
     return actor
 
 
+def build_niagara_vfx() -> dict[str, unreal.Object]:
+    pkg = "/Game/VFX"
+    _ensure_dir(pkg)
+    created: dict[str, unreal.Object] = {}
+    ns_cls = getattr(unreal, "NiagaraSystem", None)
+    ns_fac_cls = getattr(unreal, "NiagaraSystemFactoryNew", None)
+    if ns_cls is None or ns_fac_cls is None:
+        return created
+
+    emitter_map = {
+        "NS_Campfire_Embers": "/Niagara/DefaultAssets/Templates/Emitters/Fountain",
+        "NS_Academy_ManaMotes": "/Niagara/DefaultAssets/Templates/Emitters/HangingParticulates",
+        "NS_Forest_SunMotes": "/Niagara/DefaultAssets/Templates/Emitters/HangingParticulates",
+        "NS_Hit_Sparks": "/Niagara/DefaultAssets/Templates/Emitters/SimpleSpriteBurst",
+        "NS_Cleave_Shockwave": "/Niagara/DefaultAssets/Templates/Emitters/SimpleSpriteBurst",
+    }
+    tools = unreal.AssetToolsHelpers.get_asset_tools()
+    neu = getattr(unreal, "NiagaraEditorUtilities", None)
+    for name, tmpl_path in emitter_map.items():
+        full = f"{pkg}/{name}"
+        if EAL.does_asset_exist(full):
+            ns = EAL.load_asset(full)
+        else:
+            try:
+                ns = tools.create_asset(name, pkg, ns_cls, ns_fac_cls())
+                if ns is not None and neu is not None and EAL.does_asset_exist(tmpl_path):
+                    tmpl = EAL.load_asset(tmpl_path)
+                    if tmpl is not None and hasattr(neu, "add_emitter_to_system"):
+                        neu.add_emitter_to_system(ns, tmpl)
+                if ns is not None:
+                    EAL.save_loaded_asset(ns)
+            except Exception as exc:
+                unreal.log_warning(f"[Step2] Niagara {name} fallback: {exc}")
+                ns = None
+        if ns is not None:
+            created[name] = ns
+    return created
+
+
+def _spawn_ambient_vfx(
+    label: str,
+    vfx_path: str,
+    loc: tuple[float, float, float],
+    color: tuple[float, float, float, float] = (0.2, 0.85, 1.0, 1.0),
+    light_lumens: float = 0.0,
+    radius: float = 700.0,
+) -> None:
+    vfx_cls = unreal.load_class(None, "/Script/CrimsonZero.CrimsonAmbientVFXActor")
+    if vfx_cls is None:
+        return
+    act = unreal.EditorLevelLibrary.spawn_actor_from_class(vfx_cls, unreal.Vector(*loc), _rot())
+    act.set_actor_label(label)
+    act.set_editor_property("NiagaraAssetPath", vfx_path)
+    act.set_editor_property("MotesColor", unreal.LinearColor(*color))
+    act.set_editor_property("LightIntensityLumens", float(light_lumens))
+    act.set_editor_property("LightRadius", float(radius))
+
+
 def _spawn_box(
     loc: tuple[float, float, float],
     size_cm: tuple[float, float, float],
@@ -922,6 +980,11 @@ def build_title_screen_map(assets: dict[str, unreal.Object], mats: dict[str, unr
             if weap_sm:
                 _spawn_sm(weap_sm, (loc[0] - 25.0, loc[1] + 28.0, 0.0), rot=(0, yaw, 12.0), label=f"{name}_Weapon")
 
+    # Distant mountain silhouette + ambient VFX
+    _spawn_sm(assets.get("SM_Distant_MountainRing"), (600, 0, -200))
+    _spawn_ambient_vfx("Title_Campfire_Embers", "/Game/VFX/NS_Campfire_Embers", (470, 290, 45), (1.0, 0.45, 0.12, 1.0), 0.0)
+    _spawn_ambient_vfx("Title_Academy_Motes", "/Game/VFX/NS_Academy_ManaMotes", (550, -180, 140), (0.2, 0.88, 1.0, 1.0), 0.0)
+
     cam = unreal.EditorLevelLibrary.spawn_actor_from_class(
         unreal.CameraActor, unreal.Vector(-310, 50, 148), _rot(pitch=-5.0, yaw=11.0, roll=0.0)
     )
@@ -946,6 +1009,12 @@ def build_zero_academy_map(assets: dict[str, unreal.Object], mats: dict[str, unr
     _spawn_box((240, 350, 200), (320, 30, 400), mats["MI_InteriorWall_Limestone"], label="Room9_WallNorth_R")
     _spawn_box((0, 350, 330), (160, 30, 140), mats["MI_InteriorWall_Limestone"], label="Room9_WallNorth_Top")
     _spawn_box((0, 0, 405), (820, 720, 24), mats["MI_InteriorRoof_DarkSlate"], label="Room9_Ceiling")
+    for by in (-180, 0, 180):
+        _spawn_sm(assets.get("SM_Room_CeilingBeam"), (0, by, 365), label=f"Room9_Beam_{by}")
+    _spawn_sm(assets.get("SM_Gothic_WindowFrame"), (-385, 0, 140), rot=(0, 90, 0), label="Room9_RecessedWindow")
+    _spawn_box((0, -334, 10), (760, 14, 20), mats["MI_Limestone"], label="Room9_Baseboard_S")
+    _spawn_box((-384, 0, 10), (14, 670, 20), mats["MI_Limestone"], label="Room9_Baseboard_W")
+    _spawn_box((384, 0, 10), (14, 670, 20), mats["MI_Limestone"], label="Room9_Baseboard_E")
 
     _spawn_box((0, 0, 1), (320, 240, 2), mats["MI_CrimsonFabric"], label="Room9_Rug")
     _spawn_sm(assets.get("SM_Room_Bed"), (-240, -180, 0), rot=(0, 90, 0))
@@ -1026,6 +1095,15 @@ def build_zero_academy_map(assets: dict[str, unreal.Object], mats: dict[str, unr
         _spawn_sm(assets.get("SM_Courtyard_Lantern"), (-1100, cy, -220))
         _spawn_sm(assets.get("SM_Courtyard_Lantern"), (1100, cy, -220))
 
+    # Distant Mountain Ring + 6 Outer Spire Silhouettes (R=135m..190m) + Ambient Mana Motes
+    _spawn_sm(assets.get("SM_Distant_MountainRing"), (0, 4000, -240))
+    for i in range(6):
+        ang = math.radians(i * 60.0 + 25.0)
+        dist = 14500.0 + (i % 2) * 3500.0
+        _spawn_sm(assets.get("SM_Academy_Spire"), (math.cos(ang) * dist, 6000.0 + math.sin(ang) * dist, -240), scale=(1.5, 1.5, 1.6))
+    for mx, my, mz in ((0, 4600, 140), (-950, 2900, 40), (950, 2900, 40), (0, 2800, 60)):
+        _spawn_ambient_vfx(f"Academy_ManaMotes_{mx}_{my}", "/Game/VFX/NS_Academy_ManaMotes", (mx, my, mz), (0.25, 0.85, 1.0, 1.0), 0.0)
+
     _save_level(map_pkg)
 
 
@@ -1049,6 +1127,14 @@ def build_aria_forest_map(assets: dict[str, unreal.Object], mats: dict[str, unre
     _spawn_sm(assets.get("SM_Cabin_Chimney"), (-430, -180, cz), label="Cabin_Chimney")
     _spawn_box((0, -185, 430 + cz), (780, 420, 22), mats["MI_InteriorRoof_Timber"], rot=(0, 0, -20.0), label="Cabin_Roof_W")
     _spawn_box((0, 185, 430 + cz), (780, 420, 22), mats["MI_InteriorRoof_Timber"], rot=(0, 0, 20.0), label="Cabin_Roof_E")
+    # Overhanging eaves & timber porch support columns
+    _spawn_box((0, -390, 355 + cz), (820, 40, 18), mats["MI_CabinTimber"], label="Cabin_Eave_S")
+    _spawn_box((0, 390, 355 + cz), (820, 40, 18), mats["MI_CabinTimber"], label="Cabin_Eave_N")
+    _spawn_box((-185, 650, cz + 120), (22, 22, 240), mats["MI_CabinTimber"], label="Cabin_PorchCol_W")
+    _spawn_box((185, 650, cz + 120), (22, 22, 240), mats["MI_CabinTimber"], label="Cabin_PorchCol_E")
+    # Hearth glow inside cabin by chimney
+    _spawn_point_light((-335, -180, cz + 35), (1.0, 0.44, 0.12), intensity=650.0, radius=450.0, label="CabinHearthLight")
+    _spawn_ambient_vfx("Cabin_Hearth_Embers", "/Game/VFX/NS_Campfire_Embers", (-335, -180, cz + 25), (1.0, 0.45, 0.10, 1.0), 0.0)
 
     _spawn_box((0, 0, cz + 1.5), (300, 220, 2), mats["MI_CrimsonFabric"], label="Cabin_WovenRug")
     _spawn_sm(assets.get("SM_Cabin_Cot"), (-210, -180, cz), rot=(0, 90, 0))
@@ -1057,9 +1143,10 @@ def build_aria_forest_map(assets: dict[str, unreal.Object], mats: dict[str, unre
     _spawn_point_light((0, 0, 300 + cz), (1.0, 0.82, 0.60), intensity=850.0, radius=900.0, label="CabinMainWarmLight")
     _spawn_sm(assets.get("SM_Cabin_Crate"), (250, -210, cz))
     _spawn_sm(assets.get("SM_Cabin_Barrel"), (260, -110, cz))
-    _spawn_sm(assets.get("SM_Cabin_WeaponRack"), (0, -270, cz), rot=(0, 0, 0))
-    _spawn_sm(assets.get("SM_Crimson_Sword_Standard"), (-35, -255, 65 + cz), rot=(0, 0, 0))
-    _spawn_sm(assets.get("SM_Crimson_Sword_Awakened"), (35, -255, 65 + cz), rot=(0, 0, 0))
+    # Weapon rack & Crimson Swords moved to (-210, 160, 16) in clear interior sightline
+    _spawn_sm(assets.get("SM_Cabin_WeaponRack"), (-210, 160, cz), rot=(0, 90, 0))
+    _spawn_sm(assets.get("SM_Crimson_Sword_Standard"), (-195, 125, 65 + cz), rot=(0, 90, 0))
+    _spawn_sm(assets.get("SM_Crimson_Sword_Awakened"), (-195, 195, 65 + cz), rot=(0, 90, 0))
     _spawn_sm(assets.get("SM_Crimson_Amulet"), (135, 80, 82 + cz))
 
     unreal.EditorLevelLibrary.spawn_actor_from_class(
@@ -1134,6 +1221,12 @@ def build_aria_forest_map(assets: dict[str, unreal.Object], mats: dict[str, unre
     _add_hism_scatter("HISM_Boulders", assets.get("SM_Mossy_Boulder"), gen_tfs(48, 1600.0, 16000.0, 0.7, 1.7))
     _add_hism_scatter("HISM_FallenLogs", assets.get("SM_Fallen_Log"), gen_tfs(24, 1800.0, 12000.0, 0.9, 1.3))
 
+    # Distant Mountain Ring + Campfire Embers & Forest Sun Motes
+    _spawn_sm(assets.get("SM_Distant_MountainRing"), (0, 0, -50))
+    _spawn_ambient_vfx("Forest_Campfire_Embers", "/Game/VFX/NS_Campfire_Embers", (220, 880, 45), (1.0, 0.45, 0.10, 1.0), 0.0)
+    for mx, my, mz in ((0, 1400, 110), (-800, 2200, 150), (1400, 2600, 140)):
+        _spawn_ambient_vfx(f"Forest_SunMotes_{mx}_{my}", "/Game/VFX/NS_Forest_SunMotes", (mx, my, mz), (1.0, 0.85, 0.42, 1.0), 0.0)
+
     _save_level(map_pkg)
 
 
@@ -1143,6 +1236,9 @@ def main() -> None:
 
     unreal.log("[Wave1B] Building Compiled PBR & Botanical Master Materials...")
     mats = build_materials(textures)
+
+    unreal.log("[Wave1B] Creating Niagara VFX Systems...")
+    build_niagara_vfx()
 
     unreal.log("[Wave1B] Importing Characters, Weapons, Audio & High-Detail Kits...")
     assets = import_all_assets(mats)

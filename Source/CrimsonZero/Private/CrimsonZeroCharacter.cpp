@@ -22,6 +22,8 @@
 #include "GameFramework/SpringArmComponent.h"
 #include "HairPhysicsComponent.h"
 #include "Kismet/GameplayStatics.h"
+#include "NiagaraFunctionLibrary.h"
+#include "NiagaraSystem.h"
 #include "Sound/SoundBase.h"
 
 ACrimsonZeroCharacter::ACrimsonZeroCharacter()
@@ -463,6 +465,11 @@ void ACrimsonZeroCharacter::PerformLightStrike()
 				AddResources(0.0f, 8.0f);
 				HitStopEnemies.Add(Enemy);
 				bHitAny = true;
+
+				if (UNiagaraSystem* HitSparks = Cast<UNiagaraSystem>(StaticLoadObject(UNiagaraSystem::StaticClass(), nullptr, TEXT("/Game/VFX/NS_Hit_Sparks"))))
+				{
+					UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, HitSparks, Enemy->GetActorLocation());
+				}
 			}
 		}
 	}
@@ -538,6 +545,11 @@ void ACrimsonZeroCharacter::PerformHeavyCleave()
 
 		TriggerHitStop(0.055f);
 
+		if (UNiagaraSystem* CleaveVFX = Cast<UNiagaraSystem>(StaticLoadObject(UNiagaraSystem::StaticClass(), nullptr, TEXT("/Game/VFX/NS_Cleave_Shockwave"))))
+		{
+			UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, CleaveVFX, GetActorLocation());
+		}
+
 		if (USoundBase* CleaveSound = LoadObject<USoundBase>(nullptr, TEXT("/Game/Audio/SFX/Combat/SFX_Combat_Cleave_01")))
 		{
 			UGameplayStatics::PlaySoundAtLocation(this, CleaveSound, GetActorLocation());
@@ -593,6 +605,11 @@ void ACrimsonZeroCharacter::PerformHeavyCleave()
 	if (bHitAny)
 	{
 		TriggerHitStop(0.045f);
+	}
+
+	if (UNiagaraSystem* CleaveVFX = Cast<UNiagaraSystem>(StaticLoadObject(UNiagaraSystem::StaticClass(), nullptr, TEXT("/Game/VFX/NS_Cleave_Shockwave"))))
+	{
+		UNiagaraFunctionLibrary::SpawnSystemAtLocation(this, CleaveVFX, GetActorLocation());
 	}
 
 	if (USoundBase* CleaveSound = LoadObject<USoundBase>(nullptr, TEXT("/Game/Audio/SFX/Combat/SFX_Combat_Cleave_01")))

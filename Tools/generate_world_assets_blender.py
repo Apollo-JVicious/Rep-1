@@ -669,6 +669,28 @@ def build_academy_kit() -> None:
     obj = make_obj_from_bm("SM_Academy_Banner", bm, [m_crimson, m_gold])
     finalize_and_export([obj], ACADEMY_DIR / "SM_Academy_Banner.fbx")
 
+    # 18. SM_Room_CeilingBeam (7.8m oak/stone ceiling beam with corbelled ends)
+    reset_scene()
+    bm = bmesh.new()
+    add_box(bm, (7.8, 0.32, 0.34), center=(0, 0, 0.25), mat_idx=0)
+    add_box(bm, (0.55, 0.38, 0.42), center=(-3.65, 0, 0.21), mat_idx=1)
+    add_box(bm, (0.55, 0.38, 0.42), center=(3.65, 0, 0.21), mat_idx=1)
+    add_box(bm, (7.4, 0.36, 0.06), center=(0, 0, 0.06), mat_idx=2)
+    obj = make_obj_from_bm("SM_Room_CeilingBeam", bm, [m_oak, m_stone, m_brass])
+    finalize_and_export([obj], ACADEMY_DIR / "SM_Room_CeilingBeam.fbx")
+
+    # 19. SM_Gothic_WindowFrame (carved Gothic recessed window frame + lancet mullion + stained glass accent)
+    reset_scene()
+    bm = bmesh.new()
+    add_box(bm, (0.28, 1.80, 0.18), center=(0, 0, 0.09), mat_idx=1)
+    add_box(bm, (0.24, 0.22, 2.20), center=(0, -0.78, 1.18), mat_idx=0)
+    add_box(bm, (0.24, 0.22, 2.20), center=(0, 0.78, 1.18), mat_idx=0)
+    add_box(bm, (0.24, 1.80, 0.22), center=(0, 0, 2.28), mat_idx=0)
+    add_box(bm, (0.14, 0.10, 2.05), center=(0, 0, 1.18), mat_idx=1)
+    add_box(bm, (0.06, 1.36, 2.00), center=(0.04, 0, 1.18), mat_idx=2)
+    obj = make_obj_from_bm("SM_Gothic_WindowFrame", bm, [m_stone, m_dark_stone, m_stained])
+    finalize_and_export([obj], ACADEMY_DIR / "SM_Gothic_WindowFrame.fbx")
+
 
 # ==============================================================================
 # 3. FOREST, BOTANICAL TREES & STACKED-LOG CABIN KIT (21 FBXs)
@@ -1163,6 +1185,31 @@ def build_shared_kit() -> None:
         bm.faces.new((v0, v1, v2, v3)).material_index = 0
     obj = make_obj_from_bm("SM_Telegraph_Ring", bm, [m_crimson])
     finalize_and_export([obj], SHARED_DIR / "SM_Telegraph_Ring.fbx", ground_z=False)
+
+    # 5. SM_Distant_MountainRing (360-deg layered jagged mountain silhouette ring R=240m..340m, peaks 45m..95m)
+    reset_scene()
+    bm = bmesh.new()
+    segs = 96
+    r_inner = 240.0
+    r_peak = 290.0
+    r_outer = 345.0
+    rng = random.Random(909)
+    ring_in, ring_pk, ring_out = [], [], []
+    for i in range(segs):
+        ang = (i / segs) * math.tau
+        ca, sa = math.cos(ang), math.sin(ang)
+        peak_h = 52.0 + 24.0 * abs(math.sin(ang * 5.0 + 0.7)) + 18.0 * abs(math.cos(ang * 11.0)) + rng.uniform(-5.0, 8.0)
+        ring_in.append(bm.verts.new((ca * r_inner, sa * r_inner, -6.0)))
+        ring_pk.append(bm.verts.new((ca * (r_peak + rng.uniform(-12.0, 12.0)), sa * (r_peak + rng.uniform(-12.0, 12.0)), peak_h)))
+        ring_out.append(bm.verts.new((ca * r_outer, sa * r_outer, -10.0)))
+    for i in range(segs):
+        inext = (i + 1) % segs
+        f1 = bm.faces.new((ring_in[i], ring_in[inext], ring_pk[inext], ring_pk[i]))
+        f1.material_index = 0
+        f2 = bm.faces.new((ring_pk[i], ring_pk[inext], ring_out[inext], ring_out[i]))
+        f2.material_index = 1
+    obj = make_obj_from_bm("SM_Distant_MountainRing", bm, [m_moss, ("M_ForestGround", (0.16, 0.25, 0.12, 1.0))])
+    finalize_and_export([obj], SHARED_DIR / "SM_Distant_MountainRing.fbx", ground_z=False, uv_scale=0.02, smooth=True)
 
 
 def main() -> None:
