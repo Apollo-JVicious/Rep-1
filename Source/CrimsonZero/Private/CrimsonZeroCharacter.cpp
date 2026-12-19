@@ -74,7 +74,7 @@ ACrimsonZeroCharacter::ACrimsonZeroCharacter()
 	HairAttachmentMesh->SetVisibility(false);
 
 	WeaponAttachmentMesh = CreateDefaultSubobject<UStaticMeshComponent>(TEXT("WeaponAttachmentMesh"));
-	WeaponAttachmentMesh->SetupAttachment(GetMesh(), FName("hand_r"));
+	WeaponAttachmentMesh->SetupAttachment(GetMesh(), FName("spine_03"));
 	WeaponAttachmentMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	WeaponAttachmentMesh->SetAbsolute(false, false, true);
 	WeaponAttachmentMesh->SetWorldScale3D(FVector(1.0f));
@@ -122,6 +122,18 @@ void ACrimsonZeroCharacter::Tick(float DeltaTime)
 	Super::Tick(DeltaTime);
 
 	const float UnscaledWorldDelta = GetWorld() ? GetWorld()->GetDeltaSeconds() : DeltaTime;
+
+	// Defensive Void-Fall Recovery
+	if (!bIsDefeated && GetActorLocation().Z < -1200.0f)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("CrimsonZeroCharacter fell below Z=-1200 (%s); recovering to Sanctuary interior."), *GetName());
+		const FString CurrentMap = UGameplayStatics::GetCurrentLevelName(this, true);
+		const bool bIsAriaMap = CurrentMap.Contains(TEXT("Aria"), ESearchCase::IgnoreCase);
+		const FVector SafeLoc = bIsAriaMap ? FVector(0.0f, -30.0f, 118.0f) : FVector(0.0f, -30.0f, 102.0f);
+		GetCharacterMovement()->StopMovementImmediately();
+		SetActorLocation(SafeLoc, false, nullptr, ETeleportType::TeleportPhysics);
+		SetActorRotation(FRotator(0.0f, 90.0f, 0.0f));
+	}
 
 	// Hit-stop micro-freeze recovery (uses real world delta so 0.08x dilation doesn't stall timer)
 	if (HitStopRemaining > 0.0f)
@@ -262,11 +274,15 @@ void ACrimsonZeroCharacter::Tick(float DeltaTime)
 		const float Arc = FMath::Sin(Alpha * PI);
 		const float PitchDeg = bHeavySwing ? (-75.0f * Arc) : (-50.0f * Arc);
 		const float YawDeg = bHeavySwing ? (120.0f * (Alpha - 0.5f)) : (85.0f * (Alpha - 0.5f));
-		WeaponAttachmentMesh->SetRelativeRotation(FRotator(PitchDeg, YawDeg, 0.0f));
+		WeaponAttachmentMesh->SetRelativeRotation(BaseWeaponDrawnRotation + FRotator(PitchDeg, YawDeg, 0.0f));
 		if (WeaponSwingTimer <= 0.0f)
 		{
-			WeaponAttachmentMesh->SetRelativeRotation(FRotator::ZeroRotator);
+			WeaponAttachmentMesh->SetRelativeRotation(BaseWeaponDrawnRotation);
 		}
+	}
+	else if (bWeaponDrawn && TimeSinceLastCombat >= 4.5f && !bCrimsonAwakeningActive)
+	{
+		UpdateWeaponSocketTransform(false);
 	}
 
 	UpdateLocomotionAnimation();
@@ -347,10 +363,8 @@ void ACrimsonZeroCharacter::ApplyHeroProfile(ECrimsonHeroId Hero)
 	if (UStaticMesh* LoadedWeapon = Cast<UStaticMesh>(StaticLoadObject(UStaticMesh::StaticClass(), nullptr, WeaponPath)))
 	{
 		WeaponAttachmentMesh->SetStaticMesh(LoadedWeapon);
-		WeaponAttachmentMesh->SetAbsolute(false, false, true);
-		WeaponAttachmentMesh->AttachToComponent(GetMesh(), KeepWorldScaleRules, FName("hand_r"));
-		WeaponAttachmentMesh->SetWorldScale3D(FVector(1.0f));
 	}
+	UpdateWeaponSocketTransform(false);
 
 	WalkAnim = Cast<UAnimSequence>(StaticLoadObject(UAnimSequence::StaticClass(), nullptr, WalkPath));
 	RunAnim = Cast<UAnimSequence>(StaticLoadObject(UAnimSequence::StaticClass(), nullptr, RunPath));
@@ -401,6 +415,7 @@ void ACrimsonZeroCharacter::PerformLightStrike()
 	}
 
 	TimeSinceLastCombat = 0.0f;
+	UpdateWeaponSocketTransform(true);
 	WeaponSwingDuration = 0.28f;
 	WeaponSwingTimer = WeaponSwingDuration;
 	bHeavySwing = false;
@@ -508,6 +523,7 @@ void ACrimsonZeroCharacter::PerformHeavyCleave()
 	if (bCounterWindow)
 	{
 		TimeSinceLastCombat = 0.0f;
+		UpdateWeaponSocketTransform(true);
 		HeavyAttackCooldown = 0.8f;
 		WeaponSwingDuration = 0.36f;
 		WeaponSwingTimer = WeaponSwingDuration;
@@ -563,6 +579,7 @@ void ACrimsonZeroCharacter::PerformHeavyCleave()
 	}
 
 	TimeSinceLastCombat = 0.0f;
+	UpdateWeaponSocketTransform(true);
 	CurrentResonance = FMath::Max(0.0f, CurrentResonance - 25.0f);
 	HeavyAttackCooldown = 2.0f;
 	WeaponSwingDuration = 0.38f;
@@ -673,21 +690,14 @@ void ACrimsonZeroCharacter::ActivateCrimsonAwakening()
 	}
 
 	bCrimsonAwakeningActive = true;
+	TimeSinceLastCombat = 0.0f;
 	UpdateMovementSpeed();
-
-	const FAttachmentTransformRules KeepWorldScaleRules(
-		EAttachmentRule::SnapToTarget,
-		EAttachmentRule::SnapToTarget,
-		EAttachmentRule::KeepWorld,
-		true);
 
 	if (UStaticMesh* AwakenedSword = Cast<UStaticMesh>(StaticLoadObject(UStaticMesh::StaticClass(), nullptr, TEXT("/Game/Weapons/SM_Crimson_Sword_Awakened"))))
 	{
 		WeaponAttachmentMesh->SetStaticMesh(AwakenedSword);
-		WeaponAttachmentMesh->SetAbsolute(false, false, true);
-		WeaponAttachmentMesh->AttachToComponent(GetMesh(), KeepWorldScaleRules, FName("hand_r"));
-		WeaponAttachmentMesh->SetWorldScale3D(FVector(1.0f));
 	}
+	UpdateWeaponSocketTransform(true);
 
 	WeaponGlowLight->SetLightColor(FLinearColor(1.0f, 0.14f, 0.08f));
 	WeaponGlowLight->SetIntensity(1200.0f);
@@ -717,18 +727,80 @@ void ACrimsonZeroCharacter::DeactivateCrimsonAwakening()
 
 	if (CurrentHero == ECrimsonHeroId::Aria)
 	{
-		const FAttachmentTransformRules KeepWorldScaleRules(
-			EAttachmentRule::SnapToTarget,
-			EAttachmentRule::SnapToTarget,
-			EAttachmentRule::KeepWorld,
-			true);
-
 		if (UStaticMesh* StandardSword = Cast<UStaticMesh>(StaticLoadObject(UStaticMesh::StaticClass(), nullptr, TEXT("/Game/Weapons/SM_Crimson_Sword_Standard"))))
 		{
 			WeaponAttachmentMesh->SetStaticMesh(StandardSword);
-			WeaponAttachmentMesh->SetAbsolute(false, false, true);
-			WeaponAttachmentMesh->AttachToComponent(GetMesh(), KeepWorldScaleRules, FName("hand_r"));
-			WeaponAttachmentMesh->SetWorldScale3D(FVector(1.0f));
+		}
+		UpdateWeaponSocketTransform(bWeaponDrawn);
+	}
+}
+
+void ACrimsonZeroCharacter::DrawWeaponForCombat()
+{
+	if (bIsDefeated)
+	{
+		return;
+	}
+	TimeSinceLastCombat = 0.0f;
+	UpdateWeaponSocketTransform(true);
+}
+
+void ACrimsonZeroCharacter::UpdateWeaponSocketTransform(bool bDrawn)
+{
+	bWeaponDrawn = bDrawn;
+	if (!WeaponAttachmentMesh)
+	{
+		return;
+	}
+
+	const FAttachmentTransformRules KeepWorldScaleRules(
+		EAttachmentRule::SnapToTarget,
+		EAttachmentRule::SnapToTarget,
+		EAttachmentRule::KeepWorld,
+		true);
+
+	WeaponAttachmentMesh->SetAbsolute(false, false, true);
+
+	if (bDrawn)
+	{
+		WeaponAttachmentMesh->AttachToComponent(GetMesh(), KeepWorldScaleRules, FName("hand_r"));
+		WeaponAttachmentMesh->SetWorldScale3D(FVector(1.0f));
+
+		if (CurrentHero == ECrimsonHeroId::Zero)
+		{
+			BaseWeaponDrawnRotation = FRotator(-70.0f, 15.0f, 0.0f);
+			// Grip SM_Zero_BoStaff at its brass center wrap (~92 cm from bottom tip)
+			const FVector GripOffset = BaseWeaponDrawnRotation.RotateVector(FVector(0.0f, 0.0f, 92.0f));
+			BaseWeaponDrawnLocation = -GripOffset;
+		}
+		else
+		{
+			BaseWeaponDrawnRotation = FRotator(-80.0f, 10.0f, 0.0f);
+			const FVector GripOffset = BaseWeaponDrawnRotation.RotateVector(FVector(0.0f, 0.0f, 10.0f));
+			BaseWeaponDrawnLocation = -GripOffset;
+		}
+
+		WeaponAttachmentMesh->SetRelativeLocation(BaseWeaponDrawnLocation);
+		WeaponAttachmentMesh->SetRelativeRotation(BaseWeaponDrawnRotation);
+	}
+	else
+	{
+		WeaponAttachmentMesh->AttachToComponent(GetMesh(), KeepWorldScaleRules, FName("spine_03"));
+		WeaponAttachmentMesh->SetWorldScale3D(FVector(1.0f));
+
+		if (CurrentHero == ECrimsonHeroId::Zero)
+		{
+			// Centered diagonally across upper back behind hoodie
+			const FRotator StowedRot(-90.0f, 0.0f, 35.0f);
+			WeaponAttachmentMesh->SetRelativeLocation(FVector(-88.0f, 18.0f, -16.0f));
+			WeaponAttachmentMesh->SetRelativeRotation(StowedRot);
+		}
+		else
+		{
+			// Sword strapped diagonally across Aria's back with hilt above right shoulder
+			const FRotator StowedRot(-90.0f, 0.0f, 32.0f);
+			WeaponAttachmentMesh->SetRelativeLocation(FVector(-20.0f, 16.0f, -15.0f));
+			WeaponAttachmentMesh->SetRelativeRotation(StowedRot);
 		}
 	}
 }

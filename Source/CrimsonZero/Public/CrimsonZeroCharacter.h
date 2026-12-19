@@ -66,6 +66,9 @@ public:
 	void PerformRhythmDash();
 
 	UFUNCTION(BlueprintCallable, Category = "CrimsonZero|Combat")
+	void DrawWeaponForCombat();
+
+	UFUNCTION(BlueprintCallable, Category = "CrimsonZero|Combat")
 	void ActivateCrimsonAwakening();
 
 	UFUNCTION(BlueprintCallable, Category = "CrimsonZero|Combat")
@@ -184,11 +187,16 @@ protected:
 	int32 PerfectStrikes = 0;
 
 	// Signature abilities & defeat/respawn
+	bool bWeaponDrawn = false;
+	FVector BaseWeaponDrawnLocation = FVector::ZeroVector;
+	FRotator BaseWeaponDrawnRotation = FRotator::ZeroRotator;
+
 	bool bTelegraphSightActive = false;
 	bool bCrimsonAwakeningActive = false;
 	bool bIsDefeated = false;
 	float RespawnTimerRemaining = 0.0f;
 
+	void UpdateWeaponSocketTransform(bool bDrawn);
 	void TriggerHitStop(float DurationSeconds = 0.045f);
 	void TriggerCameraPunch(float DurationSeconds = 0.18f);
 	void FlareWeaponGlow(const FLinearColor& Color, float Lumens, float DurationSeconds);

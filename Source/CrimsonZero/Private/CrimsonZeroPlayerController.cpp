@@ -293,6 +293,14 @@ void ACrimsonZeroPlayerController::CZ_ToggleMute()
 	}
 }
 
+void ACrimsonZeroPlayerController::CZ_DrawWeapon()
+{
+	if (ACrimsonZeroCharacter* Hero = Cast<ACrimsonZeroCharacter>(GetPawn()))
+	{
+		Hero->DrawWeaponForCombat();
+	}
+}
+
 void ACrimsonZeroPlayerController::CZ_TestCombat()
 {
 	ACrimsonZeroCharacter* Hero = Cast<ACrimsonZeroCharacter>(GetPawn());

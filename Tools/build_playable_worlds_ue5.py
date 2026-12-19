@@ -101,7 +101,7 @@ def import_static_mesh(
     fbx_path: Path,
     dest_pkg: str,
     dest_name: str | None = None,
-    complex_collision: bool = False,
+    collision_mode: str = "simple",
     force_reimport: bool = False,
 ) -> unreal.StaticMesh | None:
     name = dest_name or fbx_path.stem
@@ -113,13 +113,26 @@ def import_static_mesh(
     ui.import_textures = True
     ui.mesh_type_to_import = unreal.FBXImportType.FBXIT_STATIC_MESH
     ui.static_mesh_import_data.combine_meshes = True
-    ui.static_mesh_import_data.auto_generate_collision = not complex_collision
+    ui.static_mesh_import_data.auto_generate_collision = (collision_mode == "simple")
     ui.static_mesh_import_data.generate_lightmap_u_vs = True
     sm = _import_fbx_task(fbx_path, dest_pkg, name, ui, force_reimport=force_reimport)
-    if isinstance(sm, unreal.StaticMesh) and complex_collision:
+    if isinstance(sm, unreal.StaticMesh) and collision_mode in ("none", "complex"):
         bs = sm.get_editor_property("body_setup")
         if bs is not None:
-            bs.set_editor_property("collision_trace_flag", unreal.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE)
+            if collision_mode == "none":
+                try:
+                    smes = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
+                    if smes is not None:
+                        smes.remove_collisions(sm)
+                except Exception:
+                    pass
+                try:
+                    bs.set_editor_property("agg_geom", unreal.KAggregateGeom())
+                except Exception:
+                    pass
+                bs.set_editor_property("collision_trace_flag", unreal.CollisionTraceFlag.CTF_USE_SIMPLE_AND_COMPLEX)
+            elif collision_mode == "complex":
+                bs.set_editor_property("collision_trace_flag", unreal.CollisionTraceFlag.CTF_USE_COMPLEX_AS_SIMPLE)
             EAL.save_loaded_asset(sm)
     return sm if isinstance(sm, unreal.StaticMesh) else None
 
@@ -591,25 +604,37 @@ def import_all_assets(mats: dict[str, unreal.MaterialInterface]) -> dict[str, un
         "M_CabinCloth": mats["MI_CrimsonFabric"],
     }
 
-    # Force-reimport all environment FBXs so upgraded geometry + UVs take effect
-    for fbx in sorted((PROJECT_ROOT / "Content/Environments/Academy/FBX").glob("*.fbx")):
-        sm = import_static_mesh(fbx, "/Game/Environments/Academy", fbx.stem, complex_collision=False, force_reimport=True)
-        _assign_mesh_materials(sm, slot_map)
-        if sm:
-            assets[fbx.stem] = sm
+    no_col_meshes = {
+        "SM_Distant_MountainRing", "SM_Mana_SkyString", "SM_Grass_Tuft",
+        "SM_Fern_Cluster", "SM_Telegraph_Ring", "SM_Resonance_Shard",
+        "SM_Academy_Banner", "SM_Room_CeilingBeam",
+    }
+    complex_col_meshes = {
+        "SM_Forest_Terrain", "SM_Cabin_LogWall_Door", "SM_Cabin_LogWall_Window",
+        "SM_Door_Frame", "SM_Gothic_Archway", "SM_Ancient_Ruin_Arch",
+        "SM_Wood_Bridge", "SM_Gothic_WindowFrame",
+    }
 
-    for fbx in sorted((PROJECT_ROOT / "Content/Environments/Forest/FBX").glob("*.fbx")):
-        is_terrain = fbx.stem == "SM_Forest_Terrain"
-        sm = import_static_mesh(fbx, "/Game/Environments/Forest", fbx.stem, complex_collision=is_terrain, force_reimport=True)
-        _assign_mesh_materials(sm, slot_map)
-        if sm:
-            assets[fbx.stem] = sm
+    def col_mode_for(stem: str) -> str:
+        if stem in no_col_meshes:
+            return "none"
+        if stem in complex_col_meshes:
+            return "complex"
+        return "simple"
 
-    for fbx in sorted((PROJECT_ROOT / "Content/Environments/Shared/FBX").glob("*.fbx")):
-        sm = import_static_mesh(fbx, "/Game/Environments/Shared", fbx.stem, complex_collision=False, force_reimport=True)
-        _assign_mesh_materials(sm, slot_map)
-        if sm:
-            assets[fbx.stem] = sm
+    # Force-reimport all environment FBXs with exact collision modes
+    for env_sub in ("Academy", "Forest", "Shared"):
+        for fbx in sorted((PROJECT_ROOT / f"Content/Environments/{env_sub}/FBX").glob("*.fbx")):
+            sm = import_static_mesh(
+                fbx,
+                f"/Game/Environments/{env_sub}",
+                fbx.stem,
+                collision_mode=col_mode_for(fbx.stem),
+                force_reimport=True,
+            )
+            _assign_mesh_materials(sm, slot_map)
+            if sm:
+                assets[fbx.stem] = sm
 
     return assets
 
@@ -640,6 +665,7 @@ def _spawn_sm(
     scale: tuple[float, float, float] = (1.0, 1.0, 1.0),
     mat_override: unreal.MaterialInterface | None = None,
     label: str | None = None,
+    no_collision: bool = False,
 ) -> unreal.StaticMeshActor | None:
     if mesh is None:
         return None
@@ -649,6 +675,8 @@ def _spawn_sm(
     actor.set_actor_scale3d(unreal.Vector(*scale))
     smc = actor.static_mesh_component
     smc.set_static_mesh(mesh)
+    if no_collision:
+        smc.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION)
     if mat_override is not None:
         for i in range(smc.get_num_materials()):
             smc.set_material(i, mat_override)
@@ -721,10 +749,11 @@ def _spawn_box(
     mat: unreal.MaterialInterface | None = None,
     rot: tuple[float, float, float] = (0.0, 0.0, 0.0),
     label: str | None = None,
+    no_collision: bool = False,
 ) -> unreal.StaticMeshActor | None:
     cube = EAL.load_asset("/Engine/BasicShapes/Cube")
     scale = (size_cm[0] / 100.0, size_cm[1] / 100.0, size_cm[2] / 100.0)
-    return _spawn_sm(cube, loc, rot, scale, mat_override=mat, label=label)
+    return _spawn_sm(cube, loc, rot, scale, mat_override=mat, label=label, no_collision=no_collision)
 
 
 def _spawn_point_light(
@@ -899,6 +928,7 @@ def _add_hism_scatter(
     label: str,
     sm: unreal.StaticMesh | None,
     transforms: list[unreal.Transform],
+    no_collision: bool = False,
 ) -> None:
     if sm is None or not transforms:
         return
@@ -915,6 +945,8 @@ def _add_hism_scatter(
         comp = unreal.SubobjectDataBlueprintFunctionLibrary.get_object(hism)
         if isinstance(comp, unreal.HierarchicalInstancedStaticMeshComponent):
             comp.set_static_mesh(sm)
+            if no_collision:
+                comp.set_collision_enabled(unreal.CollisionEnabled.NO_COLLISION)
             comp.add_instances(transforms, False)
             return
     except Exception as exc:
@@ -924,7 +956,7 @@ def _add_hism_scatter(
         loc = tf.translation
         rot = tf.rotation.rotator()
         scl = tf.scale3d
-        _spawn_sm(sm, (loc.x, loc.y, loc.z), (rot.pitch, rot.yaw, rot.roll), (scl.x, scl.y, scl.z))
+        _spawn_sm(sm, (loc.x, loc.y, loc.z), (rot.pitch, rot.yaw, rot.roll), (scl.x, scl.y, scl.z), no_collision=no_collision)
 
 
 # ==============================================================================
@@ -942,8 +974,8 @@ def build_title_screen_map(assets: dict[str, unreal.Object], mats: dict[str, unr
     _spawn_sm(assets.get("SM_Academy_Spire"), (1600, -450, -200), scale=(1.1, 1.1, 1.2))
     _spawn_sm(assets.get("SM_Academy_Spire"), (2300, 120, -200), scale=(1.0, 1.0, 1.0))
     _spawn_sm(assets.get("SM_Gothic_Archway"), (750, -260, 0), rot=(0, 18, 0))
-    _spawn_sm(assets.get("SM_Mana_SkyString"), (1400, -200, 1150), rot=(0, 20, 0), mat_override=mats["MI_ManaCyan"])
-    _spawn_sm(assets.get("SM_Mana_SkyString"), (1800, -100, 1450), rot=(0, -15, 0), mat_override=mats["MI_ManaViolet"])
+    _spawn_sm(assets.get("SM_Mana_SkyString"), (1400, -200, 1150), rot=(0, 20, 0), mat_override=mats["MI_ManaCyan"], no_collision=True)
+    _spawn_sm(assets.get("SM_Mana_SkyString"), (1800, -100, 1450), rot=(0, -15, 0), mat_override=mats["MI_ManaViolet"], no_collision=True)
     _spawn_sm(assets.get("SM_Courtyard_Tree"), (520, -240, 0))
 
     _spawn_sm(assets.get("SM_Tree_CrimsonOak"), (880, 520, 0))
@@ -981,7 +1013,7 @@ def build_title_screen_map(assets: dict[str, unreal.Object], mats: dict[str, unr
                 _spawn_sm(weap_sm, (loc[0] - 25.0, loc[1] + 28.0, 0.0), rot=(0, yaw, 12.0), label=f"{name}_Weapon")
 
     # Distant mountain silhouette + ambient VFX
-    _spawn_sm(assets.get("SM_Distant_MountainRing"), (600, 0, -200))
+    _spawn_sm(assets.get("SM_Distant_MountainRing"), (600, 0, -200), no_collision=True)
     _spawn_ambient_vfx("Title_Campfire_Embers", "/Game/VFX/NS_Campfire_Embers", (470, 290, 45), (1.0, 0.45, 0.12, 1.0), 0.0)
     _spawn_ambient_vfx("Title_Academy_Motes", "/Game/VFX/NS_Academy_ManaMotes", (550, -180, 140), (0.2, 0.88, 1.0, 1.0), 0.0)
 
@@ -1016,7 +1048,7 @@ def build_zero_academy_map(assets: dict[str, unreal.Object], mats: dict[str, unr
     _spawn_box((-384, 0, 10), (14, 670, 20), mats["MI_Limestone"], label="Room9_Baseboard_W")
     _spawn_box((384, 0, 10), (14, 670, 20), mats["MI_Limestone"], label="Room9_Baseboard_E")
 
-    _spawn_box((0, 0, 1), (320, 240, 2), mats["MI_CrimsonFabric"], label="Room9_Rug")
+    _spawn_box((0, 0, 1), (320, 240, 2), mats["MI_CrimsonFabric"], label="Room9_Rug", no_collision=True)
     _spawn_sm(assets.get("SM_Room_Bed"), (-240, -180, 0), rot=(0, 90, 0))
     _spawn_sm(assets.get("SM_Room_Desk"), (240, -180, 0), rot=(0, -90, 0))
     _spawn_point_light((240, -180, 130), (0.25, 0.88, 1.0), intensity=450.0, radius=650.0, label="DeskManaLamp")
@@ -1031,7 +1063,7 @@ def build_zero_academy_map(assets: dict[str, unreal.Object], mats: dict[str, unr
         _spawn_point_light((sx, 290, 230), (1.0, 0.82, 0.60), intensity=450.0, radius=600.0)
 
     unreal.EditorLevelLibrary.spawn_actor_from_class(
-        unreal.PlayerStart, unreal.Vector(0, -30, 95), _rot(pitch=0.0, yaw=90.0, roll=0.0)
+        unreal.PlayerStart, unreal.Vector(0, -30, 96), _rot(pitch=0.0, yaw=90.0, roll=0.0)
     )
     _spawn_door_portal(
         (0, 350, 0), (0, 0, 0),
@@ -1083,9 +1115,9 @@ def build_zero_academy_map(assets: dict[str, unreal.Object], mats: dict[str, unr
     ]
     for sx, sy in spire_coords:
         _spawn_sm(assets.get("SM_Academy_Spire"), (sx, sy, -220), scale=(1.2, 1.2, 1.2))
-        _spawn_sm(assets.get("SM_Mana_SkyString"), (sx * 0.5, sy, 2200), rot=(0, 0, 0), scale=(2.5, 1.5, 1.5), mat_override=mats["MI_ManaCyan"])
+        _spawn_sm(assets.get("SM_Mana_SkyString"), (sx * 0.5, sy, 2200), rot=(0, 0, 0), scale=(2.5, 1.5, 1.5), mat_override=mats["MI_ManaCyan"], no_collision=True)
     for sy in (3600, 7600, 11800, 15200):
-        _spawn_sm(assets.get("SM_Mana_SkyString"), (0, sy, 2600), rot=(0, 0, 0), scale=(3.6, 1.5, 1.5), mat_override=mats["MI_ManaViolet"])
+        _spawn_sm(assets.get("SM_Mana_SkyString"), (0, sy, 2600), rot=(0, 0, 0), scale=(3.6, 1.5, 1.5), mat_override=mats["MI_ManaViolet"], no_collision=True)
 
     for cy in range(2600, 14500, 1800):
         _spawn_sm(assets.get("SM_Gothic_Archway"), (-2600, cy, -220), rot=(0, 90, 0))
@@ -1096,7 +1128,7 @@ def build_zero_academy_map(assets: dict[str, unreal.Object], mats: dict[str, unr
         _spawn_sm(assets.get("SM_Courtyard_Lantern"), (1100, cy, -220))
 
     # Distant Mountain Ring + 6 Outer Spire Silhouettes (R=135m..190m) + Ambient Mana Motes
-    _spawn_sm(assets.get("SM_Distant_MountainRing"), (0, 4000, -240))
+    _spawn_sm(assets.get("SM_Distant_MountainRing"), (0, 4000, -240), no_collision=True)
     for i in range(6):
         ang = math.radians(i * 60.0 + 25.0)
         dist = 14500.0 + (i % 2) * 3500.0
@@ -1136,7 +1168,7 @@ def build_aria_forest_map(assets: dict[str, unreal.Object], mats: dict[str, unre
     _spawn_point_light((-335, -180, cz + 35), (1.0, 0.44, 0.12), intensity=650.0, radius=450.0, label="CabinHearthLight")
     _spawn_ambient_vfx("Cabin_Hearth_Embers", "/Game/VFX/NS_Campfire_Embers", (-335, -180, cz + 25), (1.0, 0.45, 0.10, 1.0), 0.0)
 
-    _spawn_box((0, 0, cz + 1.5), (300, 220, 2), mats["MI_CrimsonFabric"], label="Cabin_WovenRug")
+    _spawn_box((0, 0, cz + 1.5), (300, 220, 2), mats["MI_CrimsonFabric"], label="Cabin_WovenRug", no_collision=True)
     _spawn_sm(assets.get("SM_Cabin_Cot"), (-210, -180, cz), rot=(0, 90, 0))
     _spawn_sm(assets.get("SM_Cabin_Table"), (150, 90, cz), rot=(0, 20, 0))
     _spawn_point_light((150, 90, 120 + cz), (1.0, 0.72, 0.40), intensity=550.0, radius=750.0, label="CabinLanternLight")
@@ -1216,13 +1248,13 @@ def build_aria_forest_map(assets: dict[str, unreal.Object], mats: dict[str, unre
     _add_hism_scatter("HISM_Pines", assets.get("SM_Tree_Pine"), gen_tfs(150, 2000.0, 22000.0, 0.85, 1.40))
     _add_hism_scatter("HISM_CrimsonOaks", assets.get("SM_Tree_CrimsonOak"), gen_tfs(130, 1900.0, 20000.0, 0.85, 1.35))
     _add_hism_scatter("HISM_Birches", assets.get("SM_Tree_Birch"), gen_tfs(95, 1850.0, 18000.0, 0.85, 1.25))
-    _add_hism_scatter("HISM_GrassTufts", assets.get("SM_Grass_Tuft"), gen_tfs(900, 900.0, 11000.0, 0.9, 1.6))
-    _add_hism_scatter("HISM_Ferns", assets.get("SM_Fern_Cluster"), gen_tfs(160, 1100.0, 12000.0, 0.8, 1.5))
+    _add_hism_scatter("HISM_GrassTufts", assets.get("SM_Grass_Tuft"), gen_tfs(900, 900.0, 11000.0, 0.9, 1.6), no_collision=True)
+    _add_hism_scatter("HISM_Ferns", assets.get("SM_Fern_Cluster"), gen_tfs(160, 1100.0, 12000.0, 0.8, 1.5), no_collision=True)
     _add_hism_scatter("HISM_Boulders", assets.get("SM_Mossy_Boulder"), gen_tfs(48, 1600.0, 16000.0, 0.7, 1.7))
     _add_hism_scatter("HISM_FallenLogs", assets.get("SM_Fallen_Log"), gen_tfs(24, 1800.0, 12000.0, 0.9, 1.3))
 
     # Distant Mountain Ring + Campfire Embers & Forest Sun Motes
-    _spawn_sm(assets.get("SM_Distant_MountainRing"), (0, 0, -50))
+    _spawn_sm(assets.get("SM_Distant_MountainRing"), (0, 0, -50), no_collision=True)
     _spawn_ambient_vfx("Forest_Campfire_Embers", "/Game/VFX/NS_Campfire_Embers", (220, 880, 45), (1.0, 0.45, 0.10, 1.0), 0.0)
     for mx, my, mz in ((0, 1400, 110), (-800, 2200, 150), (1400, 2600, 140)):
         _spawn_ambient_vfx(f"Forest_SunMotes_{mx}_{my}", "/Game/VFX/NS_Forest_SunMotes", (mx, my, mz), (1.0, 0.85, 0.42, 1.0), 0.0)

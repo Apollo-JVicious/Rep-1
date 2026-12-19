@@ -66,6 +66,9 @@ public:
 	void CZ_ToggleMute();
 
 	UFUNCTION(Exec)
+	void CZ_DrawWeapon();
+
+	UFUNCTION(Exec)
 	void CZ_TestCombat();
 
 	UFUNCTION(Exec)
